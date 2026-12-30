@@ -56,3 +56,25 @@ it("端口被占用时不会打开无关页面，也不会终止占用者", asyn
     existing.close();
   }
 });
+
+it("浏览器交接失败会释放服务端口，退出后不会再打开旧地址", async () => {
+  const opened: string[] = [];
+  const service = load().createService(vi.fn(), async (url: string) => {
+    opened.push(url);
+    throw new Error("无法打开浏览器");
+  }, 0);
+  try {
+    await expect(service.start()).rejects.toThrow("无法打开浏览器");
+    await service.open();
+    expect(opened).toHaveLength(1);
+    const probe = createServer();
+    try {
+      probe.listen(Number(new URL(opened[0]).port), "127.0.0.1");
+      await once(probe, "listening");
+    } finally {
+      probe.close();
+    }
+  } finally {
+    await service.close();
+  }
+});

@@ -10,6 +10,7 @@
     "check:local": "node --experimental-strip-types server/check-local.mts",
     "dev": "next dev --hostname 127.0.0.1 --port 3176",
     "build": "next build",
+    "build:launcher": "node launcher/build.mjs",
     "start": "next start --hostname 127.0.0.1 --port 3176",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
