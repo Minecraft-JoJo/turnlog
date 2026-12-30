@@ -174,6 +174,43 @@ test("星标在刷新和跨日后保留，只保存 ID", async ({ page }) => {
   await expect(page.getByRole("button", { name: /^取消星标：修复 Markdown/ })).toBeVisible();
 });
 
+test("详情忽略、单独搜索和导出，刷新后可从窄屏列表恢复", async ({ page }) => {
+  const title = "会话统计面板设计与实现";
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button(`查看会话：${title}`).click();
+  await page.getByRole("dialog").getByRole("button", { name: "忽略会话" }).click();
+  await expect(page.locator("dialog")).toHaveCount(0);
+  await expect(button(`查看会话：${title}`)).toHaveCount(0);
+  await expect(page.getByText("9 / 11 个会话达标")).toBeVisible();
+  await expect(page.locator(".session-title:focus")).toHaveCount(1);
+  await button("忽略：补充登录模块单元测试").click();
+  await page.reload();
+  await expect(page.getByText("9 / 10 个会话达标")).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 640 });
+  await button("已忽略").click();
+  await expect(page.getByText("0 / 2 个会话达标")).toBeVisible();
+  await expect(page.getByRole("row", { name: /会话统计面板/ }).getByText("在运行")).toBeVisible();
+  await page.getByRole("searchbox").fill("demo-2026-12-30-2");
+  await expect(page.locator(".session-title")).toHaveCount(1);
+  const downloaded = page.waitForEvent("download");
+  await button("导出 CSV").click();
+  const file = await downloaded;
+  expect(file.suggestedFilename()).toContain("已忽略");
+  const csv = Buffer.concat(await (await file.createReadStream()).toArray()).toString();
+  expect(csv.split("\r\n")).toHaveLength(2);
+  expect(csv).toContain(title);
+  expect(csv).not.toContain("补充登录模块");
+  await button("清空搜索").click();
+  await button(`恢复：${title}`).press("Enter");
+  await expect(button("查看会话：补充登录模块单元测试")).toBeFocused();
+  await button("查看会话：补充登录模块单元测试").click();
+  await page.getByRole("dialog").getByRole("button", { name: "恢复会话" }).click();
+  await expect(page.getByText("当天没有已忽略的会话")).toBeVisible();
+  await expect(button("导出 CSV")).toBeDisabled();
+  await button("会话概览").click();
+  await expect(page.getByText("75%")).toBeVisible();
+});
+
 test("示例整页刷新后保留选中日，回到今天仍是示例模式", async ({ page }) => {
   const date = page.locator(".day time");
   await page.getByRole("button", { name: "前一天" }).click();
@@ -239,7 +276,8 @@ test("窄屏、平板和桌面不产生横向溢出，可在移动端打开会�
     expect(await short.evaluate(badge =>
       badge.getBoundingClientRect().right <= badge.closest("td")!.getBoundingClientRect().right
     ), `${width}px：未达标提示不越出状态列`).toBe(true);
-    expect(await page.locator("th button, .input-sources, .title-line, .running-label").evaluateAll(nodes =>
+    await expect(page.getByRole("button", { name: "已忽略", exact: true })).toBeInViewport();
+    expect(await page.locator(".topbar, nav, th button, .input-sources, .title-line, .running-label").evaluateAll(nodes =>
       nodes.some(node => node.scrollWidth > node.clientWidth + 1)), `${width}px`).toBe(false);
   }
   await page.getByRole("button", { name: /查看会话：修复 Markdown/ }).click();

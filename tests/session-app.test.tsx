@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SessionApp } from "../components/SessionApp";
 
@@ -13,6 +13,7 @@ const snapshot = {
 };
 const failed = { today, day: today, sessions: null };
 const starKey = "turnlog:local:stars:v1";
+const ignoredKey = "turnlog:local:ignored:v1";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -128,13 +129,108 @@ it("选过的未来日期变成今天后，点今天可恢复跨午夜自动跟�
   expect(document.querySelector<HTMLTimeElement>(".day time")?.dateTime).toBe("2027-01-01");
 });
 
-it("本机导出包含筛选命中的所有分页和会话 ID，排除未命中的行", async () => {
+it("仅忽略指定 ID，常规统计、项目和星标排除该会话，恢复后保留星标", () => {
+  const other = { ...snapshot.sessions[0], id: "other", project: "Beta", answers: 2 };
+  const data = { ...snapshot, sessions: [...snapshot.sessions, other] };
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  localStorage.setItem(ignoredKey, '["past"]');
+  const app = render(<SessionApp snapshot={data} />);
+  const row = within(screen.getByRole("row", { name: /other/ }));
+  fireEvent.click(row.getByRole("button", { name: "星标：本机夹具" }));
+  fireEvent.click(row.getByRole("button", { name: "忽略：本机夹具" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByText("cur")).toBeTruthy();
+  expect(screen.queryByText("other")).toBeNull();
+  expect(screen.getByText("100%")).toBeTruthy();
+  expect(screen.getByText("1 / 1 个会话达标")).toBeTruthy();
+  expect(screen.queryByRole("option", { name: "Beta" })).toBeNull();
+  expect(JSON.parse(localStorage.getItem(ignoredKey)!)).toEqual(["past", "other"]);
+  click("项目统计");
+  expect(screen.queryByRole("button", { name: "查看 Beta 的会话" })).toBeNull();
+  click("星标会话");
+  expect(screen.getByText("当天还没有星标会话")).toBeTruthy();
+  app.unmount();
+  const reopened = render(<SessionApp snapshot={data} />);
+  expect(screen.queryByText("other")).toBeNull();
+  click("已忽略");
+  expect(screen.getByText("other")).toBeTruthy();
+  expect(screen.queryByText("cur")).toBeNull();
+  expect(screen.getByText("0%")).toBeTruthy();
+  expect(screen.queryByRole("option", { name: "App" })).toBeNull();
+  const day = "2026-12-31";
+  reopened.rerender(<SessionApp snapshot={{ ...snapshot, day, sessions: [{ ...other, day, title: "已改名" }] }} />);
+  expect(screen.getByText("已改名")).toBeTruthy();
+  click("恢复：已改名");
+  expect(screen.getByText("当天没有已忽略的会话")).toBeTruthy();
+  click("星标会话");
+  expect(screen.getByRole("button", { name: "取消星标：已改名" })).toBeTruthy();
+  expect(localStorage.getItem(ignoredKey)).toBe('["past"]');
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("另一个标签刚写入的忽略记录在通知到达前不会被本页操作覆盖", () => {
+  render(<SessionApp snapshot={snapshot} />);
+  localStorage.setItem(ignoredKey, '["past"]');
+  fireEvent.click(screen.getByRole("button", { name: "忽略：本机夹具" }));
+  expect(JSON.parse(localStorage.getItem(ignoredKey)!)).toEqual(["past", "cur"]);
+  expect(screen.getByText("当天的会话已全部忽略")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "查看已忽略的会话" }));
+  expect(screen.getByText("cur")).toBeTruthy();
+});
+
+it("当前页已打开时，另一标签加星并忽略，恢复后仍出现在星标会话", () => {
+  render(<SessionApp snapshot={snapshot} />);
+  for (const key of [starKey, ignoredKey]) {
+    localStorage.setItem(key, '["cur"]');
+    fireEvent(window, new StorageEvent("storage", { key, storageArea: localStorage }));
+  }
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  click("已忽略");
+  click("恢复：本机夹具");
+  click("星标会话");
+  expect(screen.queryByText("cur")).toBeTruthy();
+  expect(localStorage.getItem(starKey)).toBe('["cur"]');
+});
+
+it("切日、示例模式和读库失败不清理其他日期或本机的忽略记录", () => {
+  localStorage.setItem(ignoredKey, '["cur","past"]');
+  const app = render(<SessionApp snapshot={failed} />);
+  app.rerender(<SessionApp snapshot={snapshot} />);
+  expect(screen.queryByText("本机夹具")).toBeNull();
+  app.rerender(<SessionApp snapshot="demo" />);
+  const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+  click(/^忽略：修复 Markdown/);
+  click("已忽略");
+  click("前一天");
+  expect(screen.getByText("当天没有已忽略的会话")).toBeTruthy();
+  click("今天");
+  expect(screen.getByText("修复 Markdown 导出乱码问题")).toBeTruthy();
+  expect(localStorage.getItem("turnlog:demo:ignored:v1")).toBe('["demo-2026-12-30-0"]');
+  expect(localStorage.getItem(ignoredKey)).toBe('["cur","past"]');
+});
+
+it("忽略设置损坏或禁止写入时仍可在当前页面忽略和恢复，并告知保存限制", () => {
+  localStorage.setItem(ignoredKey, "{");
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
+  render(<SessionApp snapshot={snapshot} />);
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  click("忽略：本机夹具");
+  expect(screen.getByRole("status").textContent).toContain("仅本页生效");
+  expect(screen.queryByText("本机夹具")).toBeNull();
+  click("已忽略");
+  click("恢复：本机夹具");
+  click("会话概览");
+  expect(screen.getByText("本机夹具")).toBeTruthy();
+});
+
+it("本机导出包含筛选命中的所有分页和会话 ID，排除未命中及已忽略的行", async () => {
   vi.useRealTimers();
   localStorage.setItem("turnlog:local:alerts:enabled", "off");
-  const sessions = Array.from({ length: 27 }, (_, i) => ({
+  const sessions = Array.from({ length: 28 }, (_, i) => ({
     ...snapshot.sessions[0], id: `row-${i}`, title: `测试会话 ${i}`, users: i === 26 ? 1 : 2, shell: i === 26 ? 0 : 1,
   }));
   const day = "2024-02-29";
+  localStorage.setItem(ignoredKey, '["row-27"]');
   render(<SessionApp snapshot={{ ...snapshot, day, sessions: [
     ...sessions.map(s => ({ ...s, day, firstAt: new Date(2024, 1, 29, 10).getTime() })), ...snapshot.sessions,
   ] }} />);
@@ -163,6 +259,7 @@ it("本机导出包含筛选命中的所有分页和会话 ID，排除未命中�
   reader.readAsText(file!);
   const csv = await text;
   expect(csv.split("\r\n")).toHaveLength(27);
+  expect(csv).not.toContain('"row-27"');
   expect(csv).toContain('"row-25"');
   expect(csv).not.toContain('"row-26"');
   expect(csv).toContain('"2024-02-29 10:00:00"');

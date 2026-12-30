@@ -80,7 +80,7 @@ function WarningPanel({ alerts: current, muted, onConfirm }: {
   );
 }
 
-export function useSessionAlerts(displayed: Session[] | null, localError: boolean) {
+export function useSessionAlerts(displayed: Session[] | null, localError: boolean, ignored: ReadonlySet<string>) {
   // A retained snapshot may update an open warning, but cannot raise a new one.
   const sessions = localError ? null : displayed;
   const [enabled, setEnabled] = useState(() => read(enabledKey) !== "off");
@@ -88,6 +88,19 @@ export function useSessionAlerts(displayed: Session[] | null, localError: boolea
   const [muted, setMuted] = useState(false);
   const [confirmed, setConfirmed] = useState(readConfirmations);
   const audio = useRef<AudioContext | null>(null);
+
+  // Restoring in a different tab must honor stages already confirmed elsewhere.
+  useEffect(() => {
+    function sync(event: StorageEvent) {
+      if (event.key === confirmedKey || event.key === null) setConfirmed(readConfirmations());
+    }
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
+
+  // Ignoring dismisses only that row, without confirming its stage.
+  const visible = pending.filter(({ row, stage }) => !ignored.has(row.id) && !(confirmed[row.id] >= stage));
+  if (visible.length !== pending.length) setPending(visible);
 
   // Browsers require a user gesture to unlock sound. Re-arm on interaction after reload.
   function armSound() {
@@ -135,7 +148,7 @@ export function useSessionAlerts(displayed: Session[] | null, localError: boolea
     } catch { setMuted(true); }
   });
 
-  // Only a successful, unfiltered snapshot can raise a new warning.
+  // Date and list filters never narrow the set monitored for warnings.
   useEffect(() => {
     if (!enabled || !sessions) return;
     const timer = window.setTimeout(check, 0);
@@ -153,7 +166,7 @@ export function useSessionAlerts(displayed: Session[] | null, localError: boolea
     for (const { row, stage } of pending) next[row.id] = stage;
     if (sessions) {
       const live = new Set(sessions.map(row => row.id));
-      for (const id of Object.keys(next)) if (!live.has(id)) delete next[id];
+      for (const id of Object.keys(next)) if (!live.has(id) && !ignored.has(id)) delete next[id];
     }
     setConfirmed(next);
     save(confirmedKey, JSON.stringify(next));
@@ -169,6 +182,6 @@ export function useSessionAlerts(displayed: Session[] | null, localError: boolea
     </button>
   );
   // Keep the warning open until confirmation, but show any progress made since it opened.
-  const alerts = pending.map(({ row, stage }) => ({ row: dialogSession(row, displayed), stage }));
+  const alerts = visible.map(({ row, stage }) => ({ row: dialogSession(row, displayed), stage }));
   return { enabled, control, panel: <WarningPanel alerts={alerts} muted={muted} onConfirm={confirm} /> };
 }

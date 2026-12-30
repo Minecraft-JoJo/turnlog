@@ -2,7 +2,7 @@
 
 ## 1. 当前要求
 
-当前任务、进度、验收和待处理问题统一在本文件维护。[README.md](README.md) 仅面向项目使用者，保留功能、安装、操作、统计规则和常见问题。最新方案见 [会话日历](docs/superpowers/specs/2026-12-30-session-calendar-design.md)。早期文档记录历史决策，当前行为以本文件为准。
+当前任务、进度、验收和待处理问题统一在本文件维护。[README.md](README.md) 仅面向项目使用者，保留功能、安装、操作、统计规则和常见问题。最新方案见 [已忽略会话](docs/superpowers/specs/2026-12-30-ignored-sessions-design.md) 和 [会话日历](docs/superpowers/specs/2026-12-30-session-calendar-design.md)。早期文档记录历史决策，当前行为以本文件为准。
 
 - 本机 OpenCode V2 SQLite 只读统计，允许使用本机 Turnlog 面板。终端、概览、项目、筛选、详情和 CSV 共用口径，原始历史与已导出文件保持不变。旧的登录和平台接入任务已取消，不接入外部 API、线上判定或外部摘要。
 - Windows 启动器已暂停。若用户后续明确恢复：希望轻量 EXE，复用已有运行时，交给默认浏览器查看，避免捆绑另一份浏览器。上次只留下 `tests/launcher.test.ts`，未交付启动器。
@@ -12,6 +12,7 @@
 - 最新更正：达标条件为输入轮次 ≥ 2 轮且 AI 轮次 ≥ 15 轮。工具调用仅作独立统计，合计列只供参考，不参与判定。此规则优先于早期方案。
 - 面板可选择任意本机日期。点击标题旁的日期打开月历，提供「前一天」「今天」「后一天」。默认跟随今天，指定日刷新后保留。切日保留视图和星标，清空筛选并回到第一页。警告和终端仍只检查今天、昨天。
 - 切换面板时只对统计和列表做局部淡入淡出，旧内容淡出后不可重新出现。开关弹窗及长短列表切换时，顶栏和正文的水平位置、宽度保持不变。
+- 用户选择忽略后移出前端常规统计。概览、项目、星标列表、常规 CSV 和自动警告都排除已忽略 ID；「已忽略」按最后更新日单独筛选、统计、查看和导出。手动恢复后保留原星标和已确认提醒。不要自动忽略任何真实会话，终端仍汇总所有有效会话。
 
 ## 2. 已完成改动
 
@@ -21,7 +22,7 @@
 - `app/page.tsx` 在本机来源检查后直接读取摘要。`components/SessionApp.tsx` 负责前台刷新、保留同日最后一次成功结果及示例隔离。删除了原数据路由、演示登录和判定文件读入。
 - `lib/sessions.ts`、`components/`：ID 可见、可搜索，首发时间可排序、可导出。统一使用「输入轮次」「AI 轮次」。统计卡及两张表显示输入来源；详情、终端与新 CSV 区分前台 Shell 和后台回传。
 - `components/CopyTitle.tsx`：列表、详情和警告可复制完整标题。失败时选中标题提示手动复制。`app/motion.css`、`components/Dashboard.tsx`、`components/useDialog.ts`：局部过渡、每页 25 条、翻页滚动、原生弹窗焦点恢复和减少动态效果。
-- `lib/alerts.ts`、`components/SessionAlerts.tsx`、`components/SessionApp.tsx`：本机默认开启，只有保存的 `off` 会关闭；监测两天全部有效会话，满 1、5、23 小时读库复核，Web Audio 提示音，合并红色警告，按「确定」逐档记忆。后台限速、休眠、声音权限均受浏览器限制，恢复只补最新一档。
+- `lib/alerts.ts`、`components/SessionAlerts.tsx`、`components/SessionApp.tsx`：本机默认开启，只有保存的 `off` 会关闭；监测两天内未被忽略的有效会话，满 1、5、23 小时读库复核，Web Audio 提示音，合并红色警告，按「确定」逐档记忆。后台限速、休眠、声音权限均受浏览器限制，恢复只补最新一档。
 - `README.md`、`docs/images/turnlog-overview.png`、`docs/images/turnlog-alerts.png`：用内置虚构样本截取当前面板及警告，不使用真实数据库截图。`.gitignore` 排除本机缓存、SQLite 文件及 Turnlog 导出。
 - `server/reader.mjs`、`server/local.ts`、`lib/sessions.ts`：将每次读取时的忙闲判断作为 `running` 布尔值传递给面板，不缓存运行状态，不暴露原始忙闲时间。`lib/demo.ts` 包含运行中的已达标和未达标示例。
 - `components/SessionInfo.tsx`、`Tables.tsx`、`SessionAlerts.tsx`、`Dashboard.tsx`、`SessionApp.tsx` 和 `app/tables.css`：概览、星标、详情和警告显示「在运行」，与原达标状态独立。同日读取失败时警告和列表共用最后成功的快照，不触发新警告。会话离开统计范围后，仍打开的弹窗不再沿用旧运行标记。
@@ -30,23 +31,26 @@
 - `app/page.tsx`、`lib/sessions.ts`、`server/local.ts`、`server/reader.mjs`：校验 `?date=YYYY-MM-DD`，按本地零时读取指定日和警告需要的两天，跳过中间日期。并发请求区分日期。非法、重复或缺失参数回到今天。
 - `components/SessionDate.tsx`、`Dashboard.tsx`、`SessionApp.tsx`、`lib/demo.ts`、`app/globals.css`：周一起始的月历，支持按年、月翻页和键盘操作。快捷按钮按最近一次点击累积步数。星标仅存 ID，不清理快照外的星标。读库失败不跨日复用旧结果，历史记录不触发过期警告。更新规则、文档、概览和月历截图。
 - `app/motion.css`：关闭额外的整页快照，面板组仅取消尺寸动画，保留淡出终态。`app/globals.css`：根元素预留传统滚动条的宽度，调整窄屏标题和间距。`e2e/panel.spec.ts`：让无头浏览器显示原生滚动条，检查旧快照最终透明度、主界面对齐和标题换行。
+- `components/useSessionIds.ts`：星标和忽略复用按 ID 存储及跨标签页同步逻辑，沿用原星标键。忽略键为 `turnlog:local:ignored:v1` 和 `turnlog:demo:ignored:v1`。写入前重新读取以保留其他标签的操作，不清理未加载日期的 ID。写入失败时保留当前页面的操作。
+- `Dashboard.tsx`、`Tables.tsx`、`SessionInfo.tsx`、`app/*.css`：会话行和详情可忽略或恢复，顶部加入「已忽略」，按视图划分数据后再筛选、汇总、分页和导出。会话移走后更新项目选项、页码和键盘焦点。`SessionApp.tsx`、`SessionAlerts.tsx`：到点刷新和新警告使用排除忽略项的近期会话；其他标签忽略时移除对应的待确认警告，保留并同步已确认档位。
 
 ## 3. 验证范围
 
 Node.js 24.18.0，OpenCode 2.6.7。独立只读查询核对有效会话与首发时间，未见差异。真实数据只核对汇总，无真实记录截图。按工作区规则由当前会话自审。
 
 - `npm run check:local`、类型检查、零警告 ESLint、生产构建通过。生产跟踪清单包含读库线程，不含数据库。
-- `npm test`：86 项统计与面板测试通过。遗留 `tests/launcher.test.ts` 的 3 项失败，缺少 `Turnlog.exe` 和 `launcher/service.cjs`。不要为使测试变绿删除这些用例。
+- `npm test`：94 项统计与面板测试通过。遗留 `tests/launcher.test.ts` 的 3 项失败，缺少 `Turnlog.exe` 和 `launcher/service.cjs`。`npm test -- --exclude tests/launcher.test.ts` 通过。不要为使测试变绿删除这些用例。
 - 已用旧版与当前代码对照：输入 2 轮时，14 轮 AI 加 1 次工具调用仍差 1 轮，15 轮 AI 且未调用工具达标。终端对照 2 轮 AI 加 13 次工具调用与 15 轮 AI 无工具调用。另核对 175 组计数的判定、差额、筛选、汇总与 CSV。
 - 运行标记已核对首次无空闲时间、忙闲切换、时间相等、筛选、详情和未确认警告更新。本机临时比对 OpenCode 活动状态及面板各分页，未见差异；应用仍仅读取 SQLite。
-- 复用 3176 和 Edge 运行 `e2e/panel.spec.ts` 13 项示例测试，覆盖 320–1440px、浅深色、动效、键盘选日和无障碍检查。用生产构建的 Next.js 请求处理器和 Playwright 进程内拦截复验 13 项示例和 `e2e/reader.spec.ts` 7 项临时库测试，全部通过，未启动 3177 站点。验证了闰日、跨月连点、刷新、星标和历史 CSV；另按四个时区核对自然日偏移。
+- 复用 3176 和 Edge 运行 `e2e/panel.spec.ts` 14 项示例测试，覆盖 320–1440px、浅深色、动效、键盘选日和无障碍检查。用生产构建的 Next.js 请求处理器和 Playwright 进程内拦截复验 14 项示例和 `e2e/reader.spec.ts` 8 项临时库测试，全部通过，未启动 3177 站点。验证了闰日、跨月连点、刷新、星标和历史 CSV；另按四个时区核对自然日偏移。
+- 忽略功能已覆盖同名不同 ID、改名跨日、恢复星标、写入受限、常规与单独导出、跨标签同步、到点警告及末页移除。修复 801px 示例顶栏溢出 4px 和末页移除后焦点落在屏幕外的问题。额外检查「已忽略」深色桌面与浅色手机的 WCAG A/AA，未发现自动检查违规。
 - 修复前，200ms 的面板淡出结束时，250ms 的整页过渡仍在，旧图不透明度从接近 0 跳回 1。1440px 窗口打开规则会使主界面右移 7.5px。修复后旧图终态为 0，横移为 0；浅深色共 14 次切换逐帧检查、5 种宽度下滚动后开关详情的焦点和位置检查通过。
 - 安装命令已用 `npm ci --dry-run --offline --no-audit --no-fund --ignore-scripts` 校验清单和锁文件，保留工作中的 `node_modules`。
 - Git 仓库仅位于 `turnlog` 根目录，默认分支为 `main`，`origin` 指向 [Minecraft-JoJo/turnlog](https://github.com/Minecraft-JoJo/turnlog)。可用 `git status -sb` 和 `git ls-remote origin refs/heads/main` 核对跟踪关系和远端提交。认证交给本机 Git，禁止查看密钥或凭据。
 
 ## 4. 后续
 
-会话日历已在本地 `feat/session-calendar` 完成（`57e604f`），在此基础上修复了面板闪烁和横跳。未合并或推送。本地 `main` 和 `origin/main` 跟踪引用均为 `f897d61`，已包含 AI 轮次修正（`747df8c`）。此前的推送授权仅针对旧任务，不要自动推送新分支或强制推送。
+会话日历（`57e604f`）、面板闪烁和横跳修复（`6f1ddb1`）以及已忽略会话功能均在本地 `feat/session-calendar` 完成。未合并或推送。本地 `main` 和 `origin/main` 跟踪引用均为 `f897d61`，已包含 AI 轮次修正（`747df8c`）。此前的推送授权仅针对旧任务，不要自动推送新分支或强制推送。
 
 面板运行标记已完成。用户确认的跨会话原句已转发并核验：仅发送给当时空闲、未达标的独立主会话，每个目标收到一次。未向运行或思考中的会话发送或排队。`cache/` 中的候选清单是历史快照，不要据此重发、提交或公开。
 

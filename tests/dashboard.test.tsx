@@ -13,7 +13,10 @@ const sessions: Session[] = [
   { id: "prev", running: false, firstAt: firstAt-36_000_000, day: "2026-12-29", time: "14:10", project: "Alpha", title: "清理样式", users: 3, manual: 1, shell: 1, shellReturns: 0, answers: 3, finals: 1, tools: 11 },
 ];
 
-const defaults = { today: "2026-12-30", day: "2026-12-30", onDayChange: () => {}, onRefresh: () => {} };
+const defaults = {
+  today: "2026-12-30", day: "2026-12-30", onDayChange: () => {}, onRefresh: () => {},
+  ignored: new Set<string>(), onIgnoreChange: () => true,
+};
 
 function TestDashboard({ initialDay }: { initialDay: string }) {
   const [day, setDay] = useState(initialDay);

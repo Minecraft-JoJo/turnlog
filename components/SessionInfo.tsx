@@ -1,5 +1,5 @@
 import {
-  Activity, BookOpen, Boxes, Check, CircleAlert, CircleCheck, FlaskConical, Folder,
+  Activity, Archive, ArchiveRestore, BookOpen, Boxes, Check, CircleAlert, CircleCheck, FlaskConical, Folder,
   GraduationCap, Info, Star, X,
 } from "lucide-react";
 import { assess, formatFirstAt, limits, otherInputs, statusLabels, type Session, type Status } from "../lib/sessions";
@@ -45,6 +45,21 @@ export function StarButton({ row, starred, toggle }: {
     <button className="star icon-btn" aria-pressed={starred} title={action}
       aria-label={`${action}：${row.title}`} onClick={toggle}>
       <Star size={17} fill={starred ? "currentColor" : "none"} />
+    </button>
+  );
+}
+
+export function IgnoreButton({ row, ignored, onMove, detail = false }: {
+  row: Session; ignored: boolean; onMove: (id: string) => void; detail?: boolean;
+}) {
+  const action = ignored ? "恢复" : "忽略";
+  const Icon = ignored ? ArchiveRestore : Archive;
+  return (
+    <button className={detail ? "control ignore-detail" : "icon-btn ignore-row"}
+      aria-label={detail ? undefined : `${action}：${row.title}`}
+      title={ignored ? "恢复到会话概览" : "忽略会话，移出常规统计和自动警告"}
+      onClick={() => onMove(row.id)}>
+      <Icon size={17} aria-hidden />{detail && `${action}会话`}
     </button>
   );
 }
@@ -107,14 +122,18 @@ function Rules() {
       <p>只统计用户发送消息后有有效 AI 回复的主会话。正常文字回答或有效工具步骤都算。开头报错后重新提交，从首个获得有效回复的请求开始计数和计时。</p>
       <p>按最后更新时间归到本机对应日期。点击标题旁的日期可打开日历。顶部统计和导出跟随所选日期和筛选条件，折线从左到右显示最近 12 个会话的数值。</p>
       <p>「在运行」表示上次刷新时会话仍在执行或思考。达标状态按当时的轮次单独计算。</p>
+      <h3>已忽略</h3>
+      <p>忽略后，会话从概览、项目统计、星标、常规导出和自动警告中移除。可在「已忽略」按日期查看、单独导出或恢复。恢复后保留原星标。</p>
+      <p>忽略设置按会话 ID 保存在当前浏览器中，重名会话互不影响。OpenCode 原始记录和终端汇总保持不变。</p>
       <h3>自动警告</h3>
-      <p>本机面板默认开启，可在顶部关闭。请保持页面打开。首次有效发送满 1、5、23 小时时，检查今天和昨天所有未达标会话，包含筛选外的会话。多项合并提醒，点「确定」确认当前档。浏览器休眠后只补最近一档。声音受浏览器播放权限限制。</p>
+      <p>本机面板默认开启，可在顶部关闭。请保持页面打开。首次有效发送满 1、5、23 小时时，检查今天和昨天未被忽略的未达标会话，包含筛选外的会话。多项合并提醒，点「确定」确认当前档。浏览器休眠后只补最近一档。声音受浏览器播放权限限制。</p>
     </div>
   );
 }
 
-export function InfoDialog({ content, onClose, demo }: {
+export function InfoDialog({ content, onClose, demo, ignored, onMove }: {
   content: "rules" | Session | null; onClose: () => void; demo: boolean;
+  ignored: boolean; onMove: (id: string) => void;
 }) {
   const { ref, visible } = useDialog(content);
   if (!visible) return null;
@@ -128,6 +147,7 @@ export function InfoDialog({ content, onClose, demo }: {
         <p className="note"><Info size={16} />{demo
           ? "当前为虚构示例，未读取本机会话。"
           : "依据本机 OpenCode 记录推算。输入轮次包括 Harness 自动加入的用户侧内容。"}</p>
+        {visible !== "rules" && <IgnoreButton row={visible} ignored={ignored} onMove={onMove} detail />}
       </div>
     </dialog>
   );

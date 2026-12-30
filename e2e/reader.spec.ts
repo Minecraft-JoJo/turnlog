@@ -185,10 +185,10 @@ test("多条超时共用一个警告，Esc 不关闭，对同一档的确认跨�
   await expect(page.getByRole("switch")).not.toBeChecked();
 });
 
-test("手机列表每页 25 条，底部翻页后回到表头，顶部可返回", async ({ page }) => {
+function createPageFixture(count: number) {
   createFixture();
   const db = new DatabaseSync(file);
-  for (let i = 1; i <= 28; i++) {
+  for (let i = 1; i < count; i++) {
     db.exec(`
       INSERT INTO session_v2 VALUES ('sample-${i}','/example/App','测试会话 ${i}',null,${Date.now()},null,null);
       INSERT INTO session_message VALUES ('input-${i}','sample-${i}',1,'user','{}',${Date.now()-5000});
@@ -197,6 +197,10 @@ test("手机列表每页 25 条，底部翻页后回到表头，顶部可返回"
     `);
   }
   db.close();
+}
+
+test("手机列表每页 25 条，底部翻页后回到表头，顶部可返回", async ({ page }) => {
+  createPageFixture(29);
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/");
   const titles = page.getByRole("button", { name: /^查看会话：/ });
@@ -207,4 +211,30 @@ test("手机列表每页 25 条，底部翻页后回到表头，顶部可返回"
   await page.getByRole("navigation", { name: "列表顶部分页" }).getByRole("button", { name: "上一页" }).click();
   await expect(titles).toHaveCount(25);
   await expect(titles.first()).toBeInViewport();
+});
+
+test("本机忽略最后一页的唯一会话后返回有效页，其他标签同步，原库不变", async ({ page, context }) => {
+  createPageFixture(26);
+  await page.goto("/");
+  const other = await context.newPage();
+  await other.goto("/");
+  await expect(other.getByText("共 26 个会话")).toBeVisible();
+  await page.getByRole("navigation", { name: "列表顶部分页" }).getByRole("button", { name: "下一页" }).click();
+  const last = page.getByRole("button", { name: /^忽略：/ });
+  await expect(last).toHaveCount(1);
+  const title = await page.locator(".session-title").innerText();
+  await last.click();
+  await expect(page.locator(".session-title")).toHaveCount(25);
+  await expect(page.getByRole("navigation", { name: /分页/ })).toHaveCount(0);
+  await expect(page.locator(".session-title:focus")).toBeInViewport();
+  await expect(other.getByText("共 25 个会话")).toBeVisible();
+  await other.getByRole("button", { name: "已忽略", exact: true }).click();
+  await expect(other.locator(".session-title")).toHaveText(title);
+  await other.getByRole("button", { name: /^恢复：/ }).click();
+  await expect(page.getByText("共 26 个会话")).toBeVisible();
+  await expect(page.locator(".session-title")).toHaveCount(25);
+  const original = new DatabaseSync(file, { readOnly: true });
+  try {
+    expect(original.prepare("SELECT count(*) AS count FROM session_v2").get()?.count).toBe(26);
+  } finally { original.close(); }
 });

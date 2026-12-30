@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight } from "lucide-react";
 import { activityTotal, assess, formatFirstAt, limits, otherInputs, summarize, type HarnessCounts, type Session, type SortKey } from "../lib/sessions";
 import { CopyTitle } from "./CopyTitle";
-import { Project, StarButton, StateLabel } from "./SessionInfo";
+import { IgnoreButton, Project, StarButton, StateLabel } from "./SessionInfo";
 
 const columns = [
   ["users", "输入轮次"], ["answers", "AI 轮次"], ["tools", "工具调用"], ["total", "AI + 工具"],
@@ -25,11 +25,13 @@ type TableProps = {
   direction: "asc" | "desc";
   onSort: (column: SortKey) => void;
   onOpen: (row: Session) => void;
-  stars: string[];
+  ignored: boolean;
+  onMove: (id: string) => void;
+  stars: ReadonlySet<string>;
   onStar: (id: string) => void;
 };
 
-export function SessionTable({ rows, sort, direction, onSort, onOpen, stars, onStar }: TableProps) {
+export function SessionTable({ rows, sort, direction, onSort, onOpen, stars, onStar, ignored, onMove }: TableProps) {
   function header(key: SortKey, title: string) {
     const current = sort === key;
     const Icon = !current ? ArrowUpDown : direction === "asc" ? ArrowUp : ArrowDown;
@@ -51,7 +53,7 @@ export function SessionTable({ rows, sort, direction, onSort, onOpen, stars, onS
           <th scope="col" className="col-status">达标状态</th>
           {header("firstAt", "首次发送")}
           {header("time", "更新时间")}
-          <th scope="col" className="col-action"><span className="sr-only">详情</span></th>
+          <th scope="col" className="col-action">{ignored ? "恢复" : "忽略"}</th>
         </tr>
       </thead>
       <tbody>
@@ -65,7 +67,7 @@ export function SessionTable({ rows, sort, direction, onSort, onOpen, stars, onS
             }}>
               <td className="col-title">
                 <div className="row-title">
-                  <StarButton row={row} starred={stars.includes(row.id)} toggle={() => onStar(row.id)} />
+                  <StarButton row={row} starred={stars.has(row.id)} toggle={() => onStar(row.id)} />
                   <div className="session-identity">
                     <div className="title-line">
                       <button className="session-title" title={row.title} aria-label={`查看会话：${row.title}`}
@@ -95,7 +97,7 @@ export function SessionTable({ rows, sort, direction, onSort, onOpen, stars, onS
                 <time dateTime={new Date(row.firstAt).toISOString()}>{formatFirstAt(row.firstAt)}</time>
               </td>
               <td className="col-time"><span className="mobile-label">更新</span><time dateTime={`${row.day}T${row.time}`}>{row.time}</time></td>
-              <td className="col-action"><ChevronRight size={16} /></td>
+              <td className="col-action"><IgnoreButton row={row} ignored={ignored} onMove={onMove} /></td>
             </tr>
           );
         })}

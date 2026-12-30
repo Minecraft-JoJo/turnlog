@@ -24,11 +24,11 @@ OpenCode 只读，终端和既有 CSV 不变。仅在已有 3176 示例页和隔
 
 ### Task 1: 忽略、查看和恢复
 
-**Files:** `components/{useIgnoredSessions.ts,SessionApp.tsx,Dashboard.tsx,Tables.tsx,SessionInfo.tsx,SessionAlerts.tsx}`、`app/*.css`、`tests/{dashboard,alerts,session-app}.test.tsx`、`e2e/*.spec.ts`、`README.md`、`PRODUCT.md`、`HANDOFF.md`。
+**Files:** `components/{useSessionIds.ts,SessionApp.tsx,Dashboard.tsx,Tables.tsx,SessionInfo.tsx,SessionAlerts.tsx}`、`app/*.css`、`tests/{dashboard,alerts,session-app}.test.tsx`、`e2e/*.spec.ts`、`README.md`、`docs/images/turnlog-overview.png`、`PRODUCT.md`、`HANDOFF.md`。
 
 **Interfaces:** `ignored: ReadonlySet<string>`，`onIgnoreChange(id: string, ignore: boolean): boolean` 返回是否保存成功。常规与已忽略视图对同一 ID 互斥。
 
-- [ ] 在测试中忽略两个同名会话中的一个，核对可见 ID、汇总、项目、星标、日期、CSV、确认档位及存储隔离。对最后一条、存储被禁和窄屏增加用例。
-- [ ] 运行 `npm test -- tests/dashboard.test.tsx tests/session-app.test.tsx tests/alerts.test.tsx` 和示例浏览器用例，确认因缺少忽略功能失败。
-- [ ] 实现客户端偏好、四个视图、行与详情操作、提示和恢复。提醒调度使用未忽略的近期记录，保存原始确认档位。
-- [ ] 复验上述测试；运行 `npm test` 对照已暂停的启动器，`npm test -- --exclude tests/launcher.test.ts`、类型检查、零警告 lint、生产构建及浏览器验收。同步使用说明和交接单，按路径本地提交。
+- [x] 在测试中忽略两个同名会话中的一个，核对可见 ID、汇总、项目、星标、日期、CSV、确认档位及存储隔离。对最后一条、存储被禁和窄屏增加用例。
+- [x] 运行 `npm test -- tests/dashboard.test.tsx tests/session-app.test.tsx tests/alerts.test.tsx` 和示例浏览器用例，确认因缺少忽略功能失败。
+- [x] 实现客户端偏好、四个视图、行与详情操作、提示和恢复。提醒调度使用未忽略的近期记录，保存原始确认档位。
+- [x] 复验上述测试；运行 `npm test` 对照已暂停的启动器，`npm test -- --exclude tests/launcher.test.ts`、类型检查、零警告 lint、生产构建及浏览器验收。同步使用说明和交接单，按路径本地提交。

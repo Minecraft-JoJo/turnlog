@@ -7,6 +7,7 @@ import { demoSessions } from "../lib/demo";
 import { dateKey, isDay, localDate, type Session } from "../lib/sessions";
 import { refreshDelay } from "../lib/alerts";
 import { Dashboard } from "./Dashboard";
+import { useSessionIds } from "./useSessionIds";
 import { useSessionAlerts } from "./SessionAlerts";
 
 type Snapshot = { today: string; day: string } & (
@@ -46,6 +47,7 @@ function example() {
 
 function DemoSessions() {
   const [data, setData] = useState(example);
+  const [ignored, onIgnoreChange] = useSessionIds("demo", "ignored");
   const refresh = () => setData(example());
   function changeDay(day: string) {
     // Preserve the selection on reload without requesting a new server snapshot.
@@ -53,11 +55,13 @@ function DemoSessions() {
     refresh();
   }
   useAutoRefresh(refresh);
-  return <Dashboard key={data.today} demo {...data} onDayChange={changeDay} onRefresh={refresh} />;
+  return <Dashboard key={data.today} demo {...data} ignored={ignored} onIgnoreChange={onIgnoreChange}
+    onDayChange={changeDay} onRefresh={refresh} />;
 }
 
 function LocalSessions({ snapshot }: { snapshot: Snapshot }) {
   const router = useRouter();
+  const [ignored, onIgnoreChange] = useSessionIds("local", "ignored");
   const [loading, startTransition] = useTransition();
   function refresh() {
     if (!loading) startTransition(() => router.refresh());
@@ -74,18 +78,19 @@ function LocalSessions({ snapshot }: { snapshot: Snapshot }) {
   const localError = snapshot.sessions === null;
   const recent = useMemo(() => {
     const yesterday = dateKey(localDate(data.today), -1);
-    return data.sessions?.filter(s => s.day === data.today || s.day === yesterday) ?? null;
-  }, [data.sessions, data.today]);
-  const alerts = useSessionAlerts(recent, localError);
+    return data.sessions?.filter(s => !ignored.has(s.id) && (s.day === data.today || s.day === yesterday)) ?? null;
+  }, [data.sessions, data.today, ignored]);
+  const alerts = useSessionAlerts(recent, localError, ignored);
   useAutoRefresh(refresh, alerts.enabled, localError ? null : recent);
   return <><Dashboard key={`${data.today}:${data.sessions ? "ready" : "unavailable"}`}
     today={data.today} day={data.day} onDayChange={changeDay} sessions={data.sessions ?? []} updated={data.updated}
+    ignored={ignored} onIgnoreChange={onIgnoreChange}
     alertControl={alerts.control} loading={loading} localError={localError} onRefresh={refresh} />
     {alerts.panel}</>;
 }
 
 export function SessionApp({ snapshot }: { snapshot: Snapshot | "demo" }) {
-  // The first render restores browser-only theme and star preferences.
+  // Restore browser preferences before showing any sessions or raising alerts.
   use(browser());
   return snapshot === "demo" ? <DemoSessions /> : <LocalSessions snapshot={snapshot} />;
 }

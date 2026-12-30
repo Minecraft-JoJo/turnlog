@@ -65,6 +65,73 @@ it("翻看旧会话时只提醒今天和昨天，不补发历史警告", async (
   expect(within(dialog()).getAllByRole("listitem")).toHaveLength(1);
 });
 
+it("已忽略会话不触发到点刷新、声音或弹窗，恢复后按原时间检查", async () => {
+  vi.setSystemTime(firstAt + hour - 1000);
+  const current = { ...row, day: today };
+  const app = render(panel(current));
+  fireEvent.click(screen.getByRole("button", { name: `忽略：${row.title}` }));
+  await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+  expect(refresh).not.toHaveBeenCalled();
+  app.rerender(panel(current));
+  await flush();
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(beep).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "已忽略" }));
+  fireEvent.click(screen.getByRole("button", { name: `恢复：${row.title}` }));
+  await flush();
+  expect(dialog().textContent).toContain(row.title);
+  expect(beep).toHaveBeenCalledOnce();
+});
+
+it("另一标签页忽略的会话从待确认警告移除，其他提醒照常确认，保留已确认档位", async () => {
+  const key = "turnlog:local:ignored:v1";
+  const other = { ...row, title: "另一项", id: "other" };
+  const confirmed = { ...row, id: "done", title: "确认过" };
+  localStorage.setItem("turnlog:local:alerts:confirmed", '{"done":1}');
+  render(panel(row, other, confirmed));
+  await flush();
+  expect(within(dialog()).getAllByRole("listitem")).toHaveLength(2);
+  function sync(ids: string[]) {
+    const newValue = JSON.stringify(ids);
+    localStorage.setItem(key, newValue);
+    fireEvent(window, new StorageEvent("storage", { key, newValue, storageArea: localStorage }));
+  }
+  sync([row.id, confirmed.id]);
+  await flush();
+  expect(within(dialog()).getAllByRole("listitem")).toHaveLength(1);
+  expect(dialog().textContent).toContain("另一项");
+  confirm();
+  expect(JSON.parse(localStorage.getItem("turnlog:local:alerts:confirmed")!)).toEqual({ other: 1, done: 1 });
+  sync([row.id]);
+  await flush();
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(beep).toHaveBeenCalledOnce();
+});
+
+it("另一标签已确认并忽略会话，本页恢复后不会再次提醒同一档", async () => {
+  const current = { ...row, day: today };
+  vi.setSystemTime(firstAt + hour - 1000);
+  const app = render(panel(current));
+  await flush();
+  vi.setSystemTime(firstAt + hour);
+  for (const [key, newValue] of [
+    ["turnlog:local:alerts:confirmed", '{"ses_test":1}'],
+    ["turnlog:local:ignored:v1", '["ses_test"]'],
+  ]) {
+    localStorage.setItem(key, newValue);
+    fireEvent(window, new StorageEvent("storage", { key, newValue, storageArea: localStorage }));
+  }
+  fireEvent.click(screen.getByRole("button", { name: "已忽略" }));
+  fireEvent.click(screen.getByRole("button", { name: `恢复：${row.title}` }));
+  await flush();
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(beep).not.toHaveBeenCalled();
+  vi.setSystemTime(firstAt + 5 * hour);
+  app.rerender(panel(current));
+  await flush();
+  expect(dialog().textContent).toContain("第 5 小时");
+});
+
 it("默认开启，手动关闭后刷新仍关闭，重新开启立即核对到期会话", async () => {
   const app = render(panel(passed));
   expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("true");

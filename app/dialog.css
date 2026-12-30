@@ -45,6 +45,8 @@ dialog::backdrop { background: rgb(11 21 46 / 38%); }
 .detail-meta .project-name { max-width: 52%; }
 .dialog-body .session-id { font-size: .76rem; margin-bottom: 18px; overflow-wrap: anywhere; }
 .session-id code { user-select: all; }
+.dialog-body .ignore-detail { margin: 16px 0 0 auto; padding-inline: 14px; min-height: 44px; }
+.dialog-body .ignore-detail:hover { color: var(--accent); border-color: var(--accent); }
 .warning-panel {
   --ink: #fff;
   --paper: #940e1c;

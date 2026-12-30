@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import {
-  ArrowUpDown, BookOpen, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Database,
+  Archive, ArrowUpDown, BookOpen, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Database,
   Download, FolderClosed, Folders, LayoutDashboard, Moon, RefreshCw, Search,
   SearchX, Star, Sun, X,
 } from "lucide-react";
@@ -12,11 +12,13 @@ import { Metrics } from "./Metrics";
 import { DayShortcuts, SessionDate } from "./SessionDate";
 import { InfoDialog } from "./SessionInfo";
 import { ProjectTable, SessionTable } from "./Tables";
+import { useSessionIds } from "./useSessionIds";
 
 const views = [
   { id: "overview", label: "会话概览", Icon: LayoutDashboard },
   { id: "projects", label: "项目统计", Icon: Folders },
   { id: "stars", label: "星标会话", Icon: Star },
+  { id: "ignored", label: "已忽略", Icon: Archive },
 ] as const;
 const filters = [
   { value: "all", label: "全部会话" }, { value: "pass", label: "已达标" }, { value: "failed", label: "未达标" },
@@ -60,30 +62,24 @@ function Pagination({ position, current, pages, go }: {
   );
 }
 
-function readStars(starKey: string): string[] {
-  try {
-    const saved = JSON.parse(localStorage.getItem(starKey) ?? "[]");
-    // A snapshot only covers a few days. Unloaded IDs may belong to other dates.
-    return Array.isArray(saved) ? saved.filter(id => typeof id === "string") : [];
-  } catch { return []; }
-}
-
 function save(key: string, value: string) {
   try { localStorage.setItem(key, value); } catch { /* Keep the in-memory state in private windows. */ }
 }
 
-function download(rows: Session[], day: string, demo: boolean) {
+function download(rows: Session[], day: string, demo: boolean, ignored: boolean) {
   const csv = toCsv(rows, demo ? "demo" : "local");
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = `Turnlog-${demo ? "示例" : "本机会话"}-${day}.csv`;
+  link.download = `Turnlog-${demo ? "示例" : "本机会话"}${ignored ? "-已忽略" : ""}-${day}.csv`;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 interface DashboardProps {
   sessions: Session[];
+  ignored: ReadonlySet<string>;
+  onIgnoreChange: (id: string, ignore: boolean) => boolean;
   today: string;
   day: string;
   onDayChange: (day: string) => void;
@@ -96,10 +92,11 @@ interface DashboardProps {
 }
 
 export function Dashboard({
-  sessions, today, day, onDayChange, updated, onRefresh, demo = false, loading = false, localError = false, alertControl,
+  sessions, ignored, onIgnoreChange, today, day, onDayChange, updated, onRefresh,
+  demo = false, loading = false, localError = false, alertControl,
 }: DashboardProps) {
   const unavailable = localError && !updated;
-  const starKey = demo ? "turnlog:demo:stars:v1" : "turnlog:local:stars:v1";
+  const [stars, setStar] = useSessionIds(demo ? "demo" : "local", "stars");
   const [view, setView] = useState<View>("overview");
   // Repeated taps step from the latest request while the report is still loading or fading.
   const [targetDay, setTargetDay] = useOptimistic(day);
@@ -110,15 +107,20 @@ export function Dashboard({
   const [direction, setDirection] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(1);
   const [dialog, setDialog] = useState<"rules" | Session | null>(null);
-  const [stars, setStars] = useState(() => readStars(starKey));
   const [dark, setDark] = useState(() => {
     try { return localStorage.getItem(themeKey) !== "light"; } catch { return true; }
   });
-  const [refreshed, setRefreshed] = useState(false);
+  const [notice, setNotice] = useState<{ message: string; key: number }>({ message: "", key: 0 });
   const searchInput = useRef<HTMLInputElement>(null);
   const resultPanel = useRef<HTMLElement>(null);
-  const projects = [...new Set(sessions.filter(s => s.day === day).map(s => s.project))].sort();
-  const scoped = view === "stars" ? sessions.filter(s => stars.includes(s.id)) : sessions;
+  const focusAfterMove = useRef<number | null>(null);
+  const isIgnored = view === "ignored";
+  const daily = sessions.filter(s => s.day === day);
+  const scoped = daily.filter(s => ignored.has(s.id) === isIgnored && (view !== "stars" || stars.has(s.id)));
+  const projects = [...new Set(scoped.map(s => s.project))].sort();
+  // Moving the last row can retire a project or close details in another tab.
+  if (project && !projects.includes(project)) setProject("");
+  if (dialog && dialog !== "rules" && ignored.has(dialog.id) !== isIgnored) setDialog(null);
   const options = { day, project, query, sort, direction };
   const base = selectSessions(scoped, options);
   const { count, passed } = summarize(base);
@@ -126,9 +128,22 @@ export function Dashboard({
   const rows = filter === "all" ? base : selectSessions(base, { ...options, status: filter });
   const pages = Math.max(1, Math.ceil(rows.length / pageSize));
   const current = Math.min(page, pages);
+  if (page !== current) setPage(current);
   const start = (current - 1) * pageSize;
   const hasFilters = Boolean(project || query || filter !== "all");
   const isProjects = view === "projects";
+
+  useLayoutEffect(() => {
+    const index = focusAfterMove.current;
+    const panel = resultPanel.current;
+    if (index === null || !panel) return;
+    focusAfterMove.current = null;
+    const titles = panel.querySelectorAll<HTMLButtonElement>(".session-title");
+    // When the last page disappears, stay at the top of the preceding page.
+    const next = index >= start + pageSize ? 0 : Math.min(index - start, titles.length - 1);
+    const target = titles[next] ?? panel.querySelector<HTMLButtonElement>(".empty button") ?? panel;
+    target.focus();
+  }, [ignored, start]);
 
   // Search and paging stay synchronous so typing and scroll never wait for a snapshot.
   const lastResults = useRef({ query, current });
@@ -150,9 +165,6 @@ export function Dashboard({
   }, [query, current, view, day, project, sort, direction, filter]);
 
   useEffect(() => {
-    if (!unavailable) save(starKey, JSON.stringify(stars));
-  }, [stars, starKey, unavailable]);
-  useEffect(() => {
     function shortcut(e: KeyboardEvent) {
       if (e.key !== "/" || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
       // The browser restores focus before dispatching the dialog's async close event.
@@ -165,10 +177,22 @@ export function Dashboard({
     return () => document.removeEventListener("keydown", shortcut);
   }, []);
   useEffect(() => {
-    if (!refreshed) return;
-    const timer = window.setTimeout(() => setRefreshed(false), 2000);
+    if (!notice.message) return;
+    const timer = window.setTimeout(() => setNotice(prev => ({ ...prev, message: "" })), 2000);
     return () => window.clearTimeout(timer);
-  }, [refreshed]);
+  }, [notice]);
+
+  function notify(message: string) {
+    setNotice(prev => ({ message, key: prev.key + 1 }));
+  }
+
+  function moveSession(id: string) {
+    focusAfterMove.current = rows.findIndex(row => row.id === id);
+    setDialog(null);
+    const saved = onIgnoreChange(id, !isIgnored);
+    const message = isIgnored ? "已恢复到会话概览" : "已移至「已忽略」";
+    notify(saved ? message : `${message}，仅本页生效`);
+  }
 
   function resetFilters() {
     setQuery("");
@@ -262,10 +286,10 @@ export function Dashboard({
           <div className="heading-actions">
             <DayShortcuts day={targetDay} today={today} onDayChange={changeDay} />
             <button className="control refresh" aria-label="刷新数据" title="刷新数据" disabled={loading}
-              onClick={() => { onRefresh(); if (demo) setRefreshed(true); }}>
-              <RefreshCw size={17} className={refreshed || loading ? "spinning" : ""} />
+              onClick={() => { onRefresh(); if (demo) notify("已刷新示例数据"); }}>
+              <RefreshCw size={17} className={loading || notice.message === "已刷新示例数据" ? "spinning" : ""} />
             </button>
-            <button className="control primary" onClick={() => download(rows, day, demo)} disabled={!rows.length || day !== targetDay}>
+            <button className="control primary" onClick={() => download(rows, day, demo, isIgnored)} disabled={!rows.length || day !== targetDay}>
               <Download size={16} />导出 CSV
             </button>
           </div>
@@ -275,6 +299,9 @@ export function Dashboard({
           {unavailable
             ? "无法读取本机会话。请检查 OpenCode 数据库的位置和读取权限，然后点击刷新数据。"
             : `本次读取失败，当前显示 ${updated} 的本机数据。请稍后刷新。`}
+        </p>}
+        {!unavailable && isIgnored && <p className="ignored-note">
+          这里的会话单独统计和导出，不参与常规统计和自动警告。
         </p>}
         {!unavailable && <ViewTransition name="turnlog-stats" default="none" update={panelTransition}>
           <Metrics rows={rows} />
@@ -347,17 +374,27 @@ export function Dashboard({
             <div className="result-content">
               {!rows.length ? (
                 <div className="empty">
-                  {hasFilters ? <SearchX size={32} /> : view === "stars" ? <Star size={32} /> : <CalendarDays size={32} />}
-                  <h3>{hasFilters ? "没有匹配的会话" : view === "stars" ? "当天还没有星标会话" : "当天暂无会话"}</h3>
-                  {hasFilters ? <button onClick={() => changePanel(resetFilters)}>清除筛选</button>
-                    : view === "stars" && <button onClick={() => changeView("overview")}>去会话概览添加星标</button>}
+                  {hasFilters ? <>
+                    <SearchX size={32} /><h3>没有匹配的会话</h3>
+                    <button onClick={() => changePanel(resetFilters)}>清除筛选</button>
+                  </> : isIgnored ? <>
+                    <Archive size={32} /><h3>当天没有已忽略的会话</h3>
+                    <button onClick={() => changeView("overview")}>返回会话概览</button>
+                  </> : view === "stars" ? <>
+                    <Star size={32} /><h3>当天还没有星标会话</h3>
+                    <button onClick={() => changeView("overview")}>去会话概览添加星标</button>
+                  </> : daily.length ? <>
+                    <Archive size={32} /><h3>当天的会话已全部忽略</h3>
+                    <button onClick={() => changeView("ignored")}>查看已忽略的会话</button>
+                  </> : <><CalendarDays size={32} /><h3>当天暂无会话</h3></>}
                 </div>
               ) : isProjects ? (
                 <ProjectTable rows={rows} onSelect={openProject} />
               ) : (
                 <SessionTable rows={rows.slice(start, start + pageSize)} sort={sort} direction={direction} onSort={changeSort}
+                  ignored={isIgnored} onMove={moveSession}
                   onOpen={setDialog} stars={stars} onStar={id => {
-                    const toggle = () => setStars(prev => prev.includes(id) ? prev.filter(star => star !== id) : [...prev, id]);
+                    const toggle = () => setStar(id, !stars.has(id));
                     if (view === "stars") changePanel(toggle);
                     else toggle();
                   }} />
@@ -379,8 +416,10 @@ export function Dashboard({
         </footer>
       </main>
       <InfoDialog demo={demo} content={dialog && dialog !== "rules" ? dialogSession(dialog, sessions) : dialog}
-        onClose={() => setDialog(null)} />
-      <div className={refreshed ? "toast" : "sr-only"} role="status">{refreshed ? "已刷新示例数据" : loading ? "正在读取本机会话" : ""}</div>
+        ignored={isIgnored} onMove={moveSession} onClose={() => setDialog(null)} />
+      <div role="status">{notice.message
+        ? <span className="toast" key={notice.key}>{notice.message}</span>
+        : <span className="sr-only">{loading ? "正在读取本机会话" : ""}</span>}</div>
     </div>
   );
 }

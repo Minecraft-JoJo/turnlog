@@ -208,12 +208,13 @@ nav button[aria-current]::after, .filter-tabs button[aria-pressed="true"]::after
 .alert-switch[aria-checked="true"] { color: var(--accent); }
 .alert-switch[aria-checked="true"] i { background: var(--accent); }
 .alert-switch[aria-checked="true"] i::after { transform: translateX(14px); }
-@media (max-width: 1080px) {
+@media (max-width: 1160px) {
   .topbar:has(.alert-switch) { gap: 24px; }
+  .topbar:has(.alert-switch) nav { gap: 16px; }
   .topbar:has(.alert-switch) .header-tools { gap: 12px; }
   .topbar:has(.alert-switch) .rules-btn span { display: none; }
 }
-@media (max-width: 880px) {
+@media (max-width: 920px) {
   .topbar:has(.alert-switch) { height: auto; flex-wrap: wrap; gap: 0; padding-top: 8px; }
   .topbar:has(.alert-switch) nav { order: 3; width: 100%; height: 48px; justify-content: space-between; gap: 0; }
 }
@@ -229,6 +230,7 @@ nav button[aria-current]::after, .filter-tabs button[aria-pressed="true"]::after
 /* Day controls */
 .heading, .heading-title, .heading-actions, .day, .period, .control { display: flex; align-items: center; }
 .heading { justify-content: space-between; gap: 20px; padding: 33px 0 24px; }
+.ignored-note { color: var(--muted); margin: -8px 0 18px; font-size: .84rem; line-height: 1.65; }
 .heading-title { gap: 20px; }
 h1 { font-size: 1.625rem; line-height: 1.38; letter-spacing: -.025em; font-weight: 700; }
 .date-picker { position: relative; z-index: 2; }
@@ -313,6 +315,8 @@ h1 { font-size: 1.625rem; line-height: 1.38; letter-spacing: -.025em; font-weigh
 @keyframes refresh { to { transform: rotate(360deg); } }
 .toast {
   position: fixed;
+  width: max-content;
+  max-width: calc(100% - 24px);
   bottom: 24px;
   left: 50%;
   transform: translateX(-50%);
@@ -397,7 +401,7 @@ footer { display: flex; justify-content: space-between; gap: 8px; padding: 18px 
   .metric { padding: 16px 18px 18px; }
 }
 @media (max-width: 970px) {
-  .topbar { gap: 30px; }
+  .topbar { gap: 22px; }
   nav { gap: 18px; }
   .header-tools { gap: 14px; }
   .rules-btn span { display: none; }
@@ -412,7 +416,7 @@ footer { display: flex; justify-content: space-between; gap: 8px; padding: 18px 
 }
 @media (max-width: 800px) {
   .wrap { width: calc(100% - 40px); }
-  .topbar { gap: 24px; }
+  .topbar { gap: 20px; }
   .brand { font-size: 1.3rem; gap: 6px; }
   .brand img { width: 32px; height: 32px; }
   nav { gap: 14px; }
@@ -447,6 +451,7 @@ footer { display: flex; justify-content: space-between; gap: 8px; padding: 18px 
 }
 @media (max-width: 395px) {
   .source-suffix { display: none; }
+  nav button svg { display: none; }
 }
 @media (max-width: 665px) {
   .heading-title, .heading-actions { width: 100%; flex-direction: row; align-items: center; justify-content: space-between; }
