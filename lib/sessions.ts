@@ -72,9 +72,21 @@ export function summarize(rows: readonly Session[]) {
 }
 
 export function dateKey(date: Date, offset = 0): string {
-  const local = new Date(date.getFullYear(), date.getMonth(), date.getDate() + offset, 12);
+  const local = new Date(date);
+  local.setHours(12, 0, 0, 0);
+  local.setDate(local.getDate() + offset);
   return [local.getFullYear(), local.getMonth() + 1, local.getDate()]
-    .map(n => String(n).padStart(2, "0")).join("-");
+    .map((n, i) => String(n).padStart(i === 0 ? 4 : 2, "0")).join("-");
+}
+
+// A bare ISO date parses as UTC. Keep calendar operations on the local civil day.
+export function localDate(day: string) {
+  return new Date(`${day}T12:00:00`);
+}
+
+export function isDay(value: unknown): value is string {
+  return typeof value === "string" && /^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value)
+    && dateKey(localDate(value)) === value;
 }
 
 export function formatFirstAt(firstAt: number) {
@@ -82,7 +94,7 @@ export function formatFirstAt(firstAt: number) {
   return `${dateKey(date)} ${date.toTimeString().slice(0, 8)}`;
 }
 
-// Open dialogs can outlive the two-day window. Keep their details, but never
+// Open dialogs can outlive a snapshot. Keep their details, but never
 // carry a running indicator forward after the session leaves the snapshot.
 export function dialogSession(row: Session, sessions: readonly Session[] | null): Session {
   return sessions?.find(s => s.id === row.id) ?? { ...row, running: false };

@@ -74,6 +74,36 @@ it("只返回两天主会话，排除时钟提醒；并行工具各算一次，�
   ]);
 });
 
+it("并发切日只增加目标自然日，包含零点、排除次日零点，不夹带中间日期", async () => {
+  const file = fixture();
+  const db = new DatabaseSync(file);
+  const start = new Date(2024, 1, 29).getTime();
+  const end = new Date(2024, 2, 1).getTime();
+  db.exec(`
+    INSERT INTO session_v2 VALUES
+      ('before','前一日','/work',null,${start - 1},null,null),
+      ('first','零点','/work',null,${start},null,null),
+      ('last','日末','/work',null,${end - 1},null,null),
+      ('after','次日','/work',null,${end},null,null);
+    INSERT INTO session_message
+      SELECT id||'-user',id,'user','{}',1,time_updated-500 FROM session_v2 WHERE id NOT IN ('cur','prev');
+    INSERT INTO session_message
+      SELECT id||'-reply',id,'assistant','{"finish":"stop"}',2,time_updated FROM session_v2 WHERE id NOT IN ('cur','prev');
+    INSERT INTO session_part SELECT id,id||'-reply','text',null,'{}' FROM session_v2 WHERE id NOT IN ('cur','prev');
+  `);
+  db.close();
+  const [historic, past, future, current] = await Promise.all([
+    readLocal(file, now, "2024-02-29"), readLocal(file, now, "2026-12-28"),
+    readLocal(file, now, "2026-12-31"), readLocal(file, now),
+  ]);
+  expect(historic.map(s => [s.id, s.day, s.time])).toEqual([
+    ["cur", "2026-12-30", "10:05"], ["last", "2024-02-29", "23:59"], ["first", "2024-02-29", "00:00"],
+  ]);
+  expect(past.map(s => s.id)).toEqual(["cur", "past"]);
+  expect(future.map(s => s.id)).toEqual(["next", "cur"]);
+  expect(current.map(s => s.id)).toEqual(["cur"]);
+});
+
 it("有输入但全是失败、空答或未完成步骤时不统计；重试成功以重试发送时间起算", async () => {
   const file = fixture();
   const db = new DatabaseSync(file);

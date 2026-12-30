@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { parentPort, workerData } from "node:worker_threads";
 import { win32 } from "node:path";
 
-const { file, start, end, previous } = workerData;
+const { file, bounds, previous } = workerData;
 const entries = [];
 const db = new DatabaseSync(file, { readOnly: true, allowExtension: false });
 try {
@@ -12,9 +12,11 @@ try {
     SELECT s.id, s.directory, s.title, s.time_updated, s.time_busy, s.time_idle,
       (SELECT max(m.seq) FROM session_message m WHERE m.session_id = s.id) AS seq
     FROM session_v2 s
-    WHERE s.parent_id IS NULL AND s.time_updated >= ? AND s.time_updated < ?
+    WHERE s.parent_id IS NULL AND (
+      (s.time_updated >= ? AND s.time_updated < ?) OR (s.time_updated >= ? AND s.time_updated < ?)
+    )
     ORDER BY s.time_updated DESC, s.id
-  `).all(start, end);
+  `).all(...bounds);
 
   // OpenCode 2.6.7 projects synthetic messages to the user role. The persistent
   // reminder hook moves clocks and deadlines to system before generation.

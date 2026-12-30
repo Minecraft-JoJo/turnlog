@@ -8,10 +8,10 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
 const today = "2026-12-30";
 const snapshot = {
-  today, updated: "14:05",
+  today, day: today, updated: "14:05",
   sessions: [{ id: "cur", running: false, firstAt: new Date(2026,11,30,10).getTime(), day: today, time: "13:20", project: "App", title: "本机夹具", users: 2, manual: 1, shell: 1, shellReturns: 0, answers: 15, finals: 1, tools: 12 }],
 };
-const failed = { today, sessions: null };
+const failed = { today, day: today, sessions: null };
 const starKey = "turnlog:local:stars:v1";
 
 beforeEach(() => {
@@ -56,9 +56,17 @@ it("同日失败保留最后成功时间与筛选，恢复后替换计数，跨�
   expect(screen.queryByRole("alert")).toBeNull();
   expect((screen.getByRole("searchbox") as HTMLInputElement).value).toBe("夹具");
   expect(screen.getByText("输入不足")).toBeTruthy();
-  app.rerender(<SessionApp snapshot={{ today: "2026-12-31", sessions: null }} />);
+  app.rerender(<SessionApp snapshot={{ today: "2026-12-31", day: "2026-12-31", sessions: null }} />);
   expect(screen.getByRole("alert").textContent).not.toContain("14:07");
   expect(screen.queryByText("本机夹具")).toBeNull();
+});
+
+it("切换到另一个日期读取失败时不沿用上个日期的结果或导出", () => {
+  const app = render(<SessionApp snapshot={snapshot} />);
+  app.rerender(<SessionApp snapshot={{ ...failed, day: "2024-02-29" }} />);
+  expect(screen.getByRole("alert").textContent).toContain("无法读取本机会话");
+  expect(screen.queryByText("本机夹具")).toBeNull();
+  expect((screen.getByRole("button", { name: "导出 CSV" }) as HTMLButtonElement).disabled).toBe(true);
 });
 
 it("手动关闭警告后仅前台每分钟刷新，页面恢复可见时重读，卸载后停止", () => {

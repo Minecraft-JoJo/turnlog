@@ -11,7 +11,8 @@ const context = vi.hoisted(() => ({ headers: new Headers() }));
 vi.mock("next/headers", () => ({ headers: async () => context.headers }));
 
 let dir: string;
-const renderPage = (demo?: string | string[]) => Page({ searchParams: Promise.resolve({ demo }) });
+const renderPage = (demo?: string | string[], date?: string | string[]) =>
+  Page({ searchParams: Promise.resolve({ demo, date }) });
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "turnlog-page-"));
@@ -41,7 +42,7 @@ it("首次运行尚无空闲时间，页面摘要仅增加运行标记，不传�
   db.close();
   const page = await renderPage();
   expect(page.props.snapshot).toEqual({
-    today: "2026-12-30", updated: "14:05",
+    today: "2026-12-30", day: "2026-12-30", updated: "14:05",
     sessions: [{ id: "example", project: "App", title: "本地会话", running: true, users: 1, manual: 1, shell: 0, shellReturns: 0,
       answers: 1, finals: 1, tools: 0, day: "2026-12-30", time: "14:05", firstAt: Date.now()-2000 }],
   });
@@ -50,7 +51,20 @@ it("首次运行尚无空闲时间，页面摘要仅增加运行标记，不传�
 it("同源刷新遇到缺失库时不返回错误路径，不自动改用示例", async () => {
   context.headers.set("sec-fetch-site", "same-origin");
   const page = await renderPage();
-  expect(page.props.snapshot).toEqual({ today: "2026-12-30", sessions: null });
+  expect(page.props.snapshot).toEqual({ today: "2026-12-30", day: "2026-12-30", sessions: null });
+});
+
+it.each([
+  { date: "2024-02-29", expected: "2024-02-29" },
+  { date: "2031-01-01", expected: "2031-01-01" },
+  { date: "0099-01-01", expected: "0099-01-01" },
+  { date: "2025-02-29", expected: "2026-12-30" },
+  { date: "2024-2-9", expected: "2026-12-30" },
+  { date: "0000-12-31", expected: "2026-12-30" },
+  { date: ["2024-02-29", "2026-01-01"], expected: "2026-12-30" },
+])("校验查询日期，读库失败也保留合法选择：$date", async ({ date, expected }) => {
+  const page = await renderPage(undefined, date);
+  expect(page.props.snapshot).toEqual({ today: "2026-12-30", day: expected, sessions: null });
 });
 
 it.each([

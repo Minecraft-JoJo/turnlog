@@ -17,7 +17,7 @@ const row: Session = {
 const passed = { ...row, id: "passed", title: "已完成", users: 2, manual: 2, answers: 15, tools: 0 };
 const today = "2026-12-30";
 function panel(...sessions: Session[]) {
-  return <SessionApp snapshot={{ today, sessions, updated: "00:40" }} />;
+  return <SessionApp snapshot={{ today, day: today, sessions, updated: "00:40" }} />;
 }
 const toggle = () => fireEvent.click(screen.getByRole("switch", { name: "自动警告" }));
 const dialog = () => screen.getByRole("alertdialog");
@@ -56,6 +56,15 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it("翻看旧会话时只提醒今天和昨天，不补发历史警告", async () => {
+  const old = { ...row, id: "historic", title: "历史会话", day: "2026-12-20", firstAt: firstAt - 216 * hour };
+  render(<SessionApp snapshot={{ today, day: old.day, sessions: [old, row], updated: "00:40" }} />);
+  await flush();
+  expect(dialog().textContent).toContain(row.title);
+  expect(dialog().textContent).not.toContain(old.title);
+  expect(within(dialog()).getAllByRole("listitem")).toHaveLength(1);
+});
+
 it("默认开启，手动关闭后刷新仍关闭，重新开启立即核对到期会话", async () => {
   const app = render(panel(passed));
   expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("true");
@@ -90,10 +99,10 @@ it("读取失败时警告与面板都沿用最后成功的运行状态，跨日�
   await flush();
   app.rerender(panel({ ...row, running: true }));
   await flush();
-  app.rerender(<SessionApp snapshot={{ today, sessions: null }} />);
+  app.rerender(<SessionApp snapshot={{ today, day: today, sessions: null }} />);
   await flush();
   expect(within(dialog()).getByText("在运行")).toBeTruthy();
-  app.rerender(<SessionApp snapshot={{ today: "2026-12-31", sessions: [], updated: "00:00" }} />);
+  app.rerender(<SessionApp snapshot={{ today: "2026-12-31", day: "2026-12-31", sessions: [], updated: "00:00" }} />);
   await flush();
   expect(within(dialog()).queryByText("在运行")).toBeNull();
   expect(dialog().textContent).toContain(row.title);
@@ -156,7 +165,7 @@ it("警告未确认时跨日仍保留，确认后不会因重新打开或切换�
   const app = render(panel({ ...row, running: true }));
   await flush();
   expect(dialog().textContent).toContain("ses_test");
-  app.rerender(<SessionApp snapshot={{ today: "2026-12-31", sessions: [], updated: "00:00" }} />);
+  app.rerender(<SessionApp snapshot={{ today: "2026-12-31", day: "2026-12-31", sessions: [], updated: "00:00" }} />);
   await flush();
   expect(dialog().textContent).toContain("ses_test");
   expect(within(dialog()).queryByText("在运行")).toBeNull();
@@ -201,7 +210,7 @@ it("后台也刷新，读库失败不使用旧数据发警告；休眠恢复只�
   await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
   expect(refresh).toHaveBeenCalledOnce();
   vi.setSystemTime(firstAt + 6 * hour);
-  app.rerender(<SessionApp snapshot={{ today, sessions: null }} />);
+  app.rerender(<SessionApp snapshot={{ today, day: today, sessions: null }} />);
   await flush();
   expect(screen.queryByRole("alertdialog")).toBeNull();
   app.rerender(panel(row));

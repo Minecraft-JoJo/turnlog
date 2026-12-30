@@ -1,10 +1,10 @@
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { SessionApp } from "../components/SessionApp";
-import { dateKey } from "../lib/sessions";
+import { dateKey, isDay } from "../lib/sessions";
 import { readLocal } from "../server/local";
 
-type PageProps = { searchParams: Promise<{ demo?: string | string[] }> };
+type PageProps = { searchParams: Promise<{ demo?: string | string[]; date?: string | string[] }> };
 
 export default async function Page({ searchParams }: PageProps) {
   // Session summaries are part of this dynamic page. Check the request before reading any data.
@@ -18,19 +18,20 @@ export default async function Page({ searchParams }: PageProps) {
     notFound();
   }
 
-  const { demo } = await searchParams;
+  const { demo, date } = await searchParams;
   if (Array.isArray(demo) ? demo.includes("1") : demo === "1") {
     return <SessionApp snapshot="demo" />;
   }
 
   const now = new Date();
   const today = dateKey(now);
+  const day = isDay(date) ? date : today;
   let sessions;
   try {
-    sessions = await readLocal(undefined, now);
+    sessions = await readLocal(undefined, now, day);
   } catch {
     // Keep paths and SQLite diagnostics out of the page payload.
-    return <SessionApp snapshot={{ today, sessions: null }} />;
+    return <SessionApp snapshot={{ today, day, sessions: null }} />;
   }
-  return <SessionApp snapshot={{ today, sessions, updated: now.toTimeString().slice(0, 5) }} />;
+  return <SessionApp snapshot={{ today, day, sessions, updated: now.toTimeString().slice(0, 5) }} />;
 }
