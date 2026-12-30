@@ -41,23 +41,36 @@ test("只使用本机 SQLite 的计数，刷新后重新判断", async ({ page }
   `);
   db.close();
   await page.getByRole("button", { name: "刷新数据" }).click();
-  await expect(page.locator(".rate strong")).toHaveText("100%");
-  await expect(page.locator(".col-status .badge")).toHaveText("已达标");
   await expect(page.locator(".tools strong")).toHaveText("14");
+  await expect(page.locator(".rate strong")).toHaveText("0%");
+  await expect(page.locator(".col-status .badge")).toHaveText("AI 轮次不足");
   await expect(page.locator(".users strong")).toHaveText("2");
   await expect(page.locator(".answers strong")).toHaveText("1");
   await expect(page.locator(".users .metric-note")).toContainText("用户轮次 1");
   await expect(page.locator(".users .metric-note")).toContainText("Shell 输出 1");
+
+  const more = new DatabaseSync(file);
+  more.exec(`
+    WITH RECURSIVE steps(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM steps WHERE n < 14)
+    INSERT INTO session_message SELECT 'step-' || n,'demo-live',4+n,'assistant','{"finish":"stop"}',${Date.now()} FROM steps;
+    INSERT INTO session_part SELECT id,session_id,'text','{}',null FROM session_message WHERE seq>4;
+  `);
+  more.close();
+  await page.getByRole("button", { name: "刷新数据" }).click();
+  await expect(page.locator(".answers strong")).toHaveText("15");
+  await expect(page.locator(".rate strong")).toHaveText("100%");
+  await expect(page.locator(".col-status .badge")).toHaveText("已达标");
 });
 
 test("库缺失时明确提示，恢复后可在窄屏查看本地详情", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto("/");
-  await expect(page.getByRole("alert")).toContainText("无法读取本机会话");
+  const readError = page.getByRole("main").getByRole("alert");
+  await expect(readError).toContainText("无法读取本机会话");
   await expect(page.locator(".metrics")).toHaveCount(0);
   createFixture();
   await page.getByRole("button", { name: "刷新数据" }).click();
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(readError).toHaveCount(0);
   await page.getByRole("button", { name: "查看会话：本地会话夹具" }).click();
   await expect(page.getByRole("dialog")).toContainText("会话 ID");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);

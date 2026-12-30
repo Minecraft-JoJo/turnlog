@@ -5,7 +5,7 @@ import {
 import { demoSessions } from "../lib/demo";
 
 const rows: Session[] = [
-  { id: "a", running: true, firstAt: new Date(2026,11,31,8,3,5).getTime(), day: "2026-12-31", time: "09:00", project: "LumiMD", title: "导出 PDF", users: 2, manual: 1, shell: 1, shellReturns: 1, answers: 3, finals: 1, tools: 12 },
+  { id: "a", running: true, firstAt: new Date(2026,11,31,8,3,5).getTime(), day: "2026-12-31", time: "09:00", project: "LumiMD", title: "导出 PDF", users: 2, manual: 1, shell: 1, shellReturns: 1, answers: 15, finals: 1, tools: 12 },
   { id: "b", running: true, firstAt: new Date(2026,11,31,14).getTime(), day: "2026-12-31", time: "15:20", project: "LumiMD", title: "修正 PDF 页码", users: 1, manual: 1, shell: 0, shellReturns: 0, answers: 3, finals: 1, tools: 24 },
   { id: "c", running: false, firstAt: new Date(2026,11,31,9).getTime(), day: "2026-12-31", time: "10:10", project: "Turnlog", title: "PDF 预览", users: 5, manual: 2, shell: 2, shellReturns: 1, answers: 4, finals: 2, tools: 10 },
   { id: "d", running: false, firstAt: new Date(2027,0,1,15).getTime(), day: "2027-01-01", time: "16:00", project: "LumiMD", title: "导出 PDF", users: 4, manual: 3, shell: 0, shellReturns: 0, answers: 7, finals: 3, tools: 18 },
@@ -13,20 +13,23 @@ const rows: Session[] = [
 
 describe("单会话初筛", () => {
   it.each([
-    [2, 3, 12, "pass", 15],
-    [1, 3, 12, "user", 15],
-    [2, 5, 9, "ai", 14],
-    [1, 2, 3, "both", 5],
-    [2, 15, 0, "pass", 15],
-    [2, 0, 15, "pass", 15],
-    [0, 0, 0, "both", 0],
-  ] as const)("用户 %i，回答 %i，工具 %i → %s", (users, answers, tools, status, total) => {
-    expect(assess({ users, answers, tools })).toMatchObject({ status, total });
+    [2, 3, 12, "ai", 12],
+    [1, 15, 0, "user", 0],
+    [2, 14, 1, "ai", 1],
+    [2, 14, 1000, "ai", 1],
+    [1, 14, 30, "both", 1],
+    [2, 15, 0, "pass", 0],
+    [2, 16, 500, "pass", 0],
+    [2, 0, 15, "ai", 15],
+    [0, 0, 0, "both", 15],
+  ] as const)("输入 %i，AI %i，工具 %i → %s", (users, answers, tools, status, missingAnswers) => {
+    const row = { users, answers, tools };
+    expect(assess(row)).toMatchObject({ status, missingAnswers });
   });
 
   it("先逐条判断再汇总，避免不同会话互相补足", () => {
     expect(summarize(rows.slice(0, 3))).toEqual({
-      count: 3, passed: 1, rate: 33, users: 8, manual: 4, shell: 3, shellReturns: 2, other: 1, answers: 10, finals: 4, tools: 46,
+      count: 3, passed: 1, rate: 33, users: 8, manual: 4, shell: 3, shellReturns: 2, other: 1, answers: 22, finals: 4, tools: 46,
     });
     expect(summarize([]).rate).toBeNull();
   });
@@ -57,21 +60,21 @@ describe("本地日期和筛选", () => {
     expect(selectSessions(rows, { day: "2027-01-01", query: "不存在" })).toEqual([]);
   });
 
-  it("按时间或 AI 合计排序，不改原数组", () => {
+  it("按时间或参考合计排序，不改原数组", () => {
     expect(selectSessions(rows, { day: "2026-12-31" }).map(s => s.id)).toEqual(["b", "c", "a"]);
     expect(selectSessions(rows, {
       day: "2026-12-31", sort: "total", direction: "asc",
-    }).map(s => s.id)).toEqual(["c", "a", "b"]);
+    }).map(s => s.id)).toEqual(["c", "b", "a"]);
     expect(rows.map(s => s.id)).toEqual(["a", "b", "c", "d"]);
   });
 });
 
 it("导出选定的会话，正确处理中文、引号、换行和表格公式前缀", () => {
-  const csv = toCsv([{ ...rows[0], project: "  =1+2", title: '修复 "a,b"\n换行' }]);
+  const csv = toCsv([{ ...rows[0], answers: 3, project: "  =1+2", title: '修复 "a,b"\n换行' }]);
   expect(csv.startsWith("\uFEFF")).toBe(true);
   expect(csv).toContain(`"'  =1+2"`);
   expect(csv).toContain('"修复 ""a,b""\n换行"');
-  expect(csv).toContain('"2","3","12","15","已达标"');
+  expect(csv).toContain('"2","3","12","15","AI 轮次不足"');
   expect(csv).not.toContain("页码");
 });
 
@@ -86,6 +89,6 @@ it("本机 CSV 保留会话 ID 和本地判定，示例不导出 ID", () => {
   expect(local[1]).toContain('"已达标","1","1","0","1","a"');
   expect(local[0]).not.toMatch(/平台|差异/);
   expect(local[1]).toContain('"a"');
-  expect(local[1]).toContain('"2","3","12","15","已达标"');
+  expect(local[1]).toContain('"2","15","12","27","已达标"');
   expect(toCsv([rows[0]], "demo")).not.toContain('"会话 ID"');
 });

@@ -55,7 +55,7 @@ function WarningPanel({ alerts: current, muted, onConfirm }: {
       </div>
       <ul tabIndex={0} aria-label="到时未达标的会话" aria-live="polite">
         {alerts.map(({ row, stage }) => {
-          const { missingUsers, missingTotal } = assess(row);
+          const { missingUsers, missingAnswers } = assess(row);
           return (
             <li key={row.id}>
               <div>
@@ -64,9 +64,9 @@ function WarningPanel({ alerts: current, muted, onConfirm }: {
               </div>
               <p>{row.running && <><RunningLabel /> · </>}{row.project} · 首次发送 {formatFirstAt(row.firstAt)}</p>
               <code>{row.id}</code>
-              <p className="warning-gap">{!missingUsers && !missingTotal ? "现已达标" : [
+              <p className="warning-gap">{!missingUsers && !missingAnswers ? "现已达标" : [
                 missingUsers && `输入轮次还差 ${missingUsers} 轮`,
-                missingTotal && `AI + 工具还差 ${missingTotal} 轮`,
+                missingAnswers && `AI 轮次还差 ${missingAnswers} 轮`,
               ].filter(Boolean).join("，")}</p>
             </li>
           );

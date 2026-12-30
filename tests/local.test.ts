@@ -123,7 +123,7 @@ it("一次手动提交后同步 Shell 只算工具，收到两条后台消息后
   db.close();
   const [before] = await readLocal(file, now);
   expect(before.users).toBe(1);
-  expect(assess(before)).toMatchObject({ status: "user", total: 15 });
+  expect(assess(before)).toMatchObject({ status: "both", missingAnswers: 12 });
 
   const more = new DatabaseSync(file);
   more.exec(`
@@ -134,7 +134,7 @@ it("一次手动提交后同步 Shell 只算工具，收到两条后台消息后
   more.close();
   const [after] = await readLocal(file, now);
   expect(after).toMatchObject({ users: 3, manual: 1, shell: 2, shellReturns: 2, answers: 3, finals: 1, tools: 12 });
-  expect(assess(after)).toMatchObject({ status: "pass", total: 15 });
+  expect(assess(after)).toMatchObject({ status: "ai", missingAnswers: 12 });
   expect(JSON.stringify(after)).not.toContain("PRIVATE");
 });
 
@@ -214,7 +214,7 @@ function checkLocal(file: string) {
   });
 }
 
-it("直接检测仅输出两天汇总，沿用达标门槛，不暴露标题、路径、ID 或正文", () => {
+it("终端仅输出两天汇总：2 轮 AI 加 13 次工具未达标，15 轮 AI 无工具达标", () => {
   const file = fixture();
   const db = new DatabaseSync(file);
   const current = new Date();
@@ -225,15 +225,21 @@ it("直接检测仅输出两天汇总，沿用达标门槛，不暴露标题、�
     UPDATE session_v2 SET time_updated = ${yesterday.getTime()} WHERE id = 'prev';
     INSERT INTO session_message (id,session_id,type,data,seq) VALUES ('more','cur','synthetic','{"metadata":{"source":"shell"}}',9);
     WITH RECURSIVE calls(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM calls WHERE n < 11)
-    INSERT INTO session_part SELECT 'cur','done','tool',n,'{"state":{"status":"completed"}}' FROM calls;
+    INSERT INTO session_part SELECT 'cur','partial','tool',n,'{"state":{"status":"completed"}}' FROM calls;
+    INSERT INTO session_message VALUES
+      ('prev-1','prev','user','{}',1,${yesterday.getTime()}),
+      ('prev-2','prev','user','{}',2,${yesterday.getTime()});
+    WITH RECURSIVE replies(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM replies WHERE n < 15)
+    INSERT INTO session_message SELECT 'reply-' || n,'prev','assistant','{"finish":"stop"}',2+n,${yesterday.getTime()} FROM replies;
+    INSERT INTO session_part SELECT 'prev',id,'text',null,'{}' FROM session_message WHERE session_id='prev' AND type='assistant';
   `);
   db.close();
   const before = readFileSync(file);
   const { status, stdout, stderr } = checkLocal(file);
   expect(status).toBe(0);
   expect(readFileSync(file).equals(before)).toBe(true);
-  expect(stdout).toMatch(/今天.*1 个会话.*达标 1.*100%.*输入轮次 2.*用户轮次 1.*Shell 输出 1.*前台 0.*后台回传 1.*其他输入 0.*AI 轮次 2.*终答 1.*工具 13/);
-  expect(stdout).toMatch(/昨天.*0 个会话.*达标 0.*—/);
+  expect(stdout).toMatch(/今天.*1 个会话.*达标 0.*0%.*输入轮次 2.*用户轮次 1.*Shell 输出 1.*前台 0.*后台回传 1.*其他输入 0.*AI 轮次 2.*终答 1.*工具 13/);
+  expect(stdout).toMatch(/昨天.*1 个会话.*达标 1.*100%.*输入轮次 2.*AI 轮次 15.*终答 15.*工具 0/);
   expect(stdout + stderr).not.toMatch(/PRIVATE|cur|prev|App|Notes|example\.db/);
 });
 

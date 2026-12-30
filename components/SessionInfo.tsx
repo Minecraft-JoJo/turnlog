@@ -63,7 +63,7 @@ function Criterion({ name, count, limit, missing, children }: {
 }
 
 function Details({ row }: { row: Session }) {
-  const { status, total, missingUsers, missingTotal } = assess(row);
+  const { status, missingUsers, missingAnswers } = assess(row);
   return (
     <>
       <div className="detail-title">
@@ -84,8 +84,9 @@ function Details({ row }: { row: Session }) {
           </div>
         </dl>
       </Criterion>
-      <Criterion name="AI 轮次 + 工具调用" count={total} limit={limits.total} missing={missingTotal}>
-        <p>AI 轮次 {row.answers}（终答 {row.finals}，工具步骤 {row.answers - row.finals}）+ {row.tools} 次工具调用 = {total} 轮</p>
+      <Criterion name="AI 轮次" count={row.answers} limit={limits.answers} missing={missingAnswers}>
+        <p>AI 轮次 {row.answers}（终答 {row.finals}，工具步骤 {row.answers - row.finals}）</p>
+        <p>工具调用 {row.tools} 次，单独统计，不计入达标轮次。</p>
       </Criterion>
     </>
   );
@@ -100,8 +101,8 @@ function Rules() {
       <p>输入轮次 = 用户轮次 + Shell 输出次数 + 其他输入。</p>
       <p>用户每手动提交一次计 1 轮。每条前台 Shell 消息或后台回传计 1 轮，后台启动和输出行数不另计。</p>
       <p>其他输入包括以用户角色加入的指令、技能、目录切换和子任务结果等。普通工具结果、系统时钟和期限提醒不计入。</p>
-      <h3>AI 轮次 + 工具调用 ≥ {limits.total} 轮</h3>
-      <p>一次终答或一次有效的 AI 工具步骤计 1 轮。例如，AI 同时调用 3 个工具，计 1 轮 AI 和 3 次工具调用。工具按会话内的调用 ID 去重，计入完成和报错的调用。</p>
+      <h3>AI 轮次 ≥ {limits.answers} 轮</h3>
+      <p>每次终答或有效的 AI 工具步骤计 1 轮。同一步调用 3 个工具，仍只计 1 轮 AI。工具调用次数和「AI + 工具」合计仅供参考，不参与达标判定。</p>
       <h3>日期与范围</h3>
       <p>只统计用户发送消息后有有效 AI 回复的主会话。正常文字回答或有效工具步骤都算。开头报错后重新提交，从首个获得有效回复的请求开始计数和计时。</p>
       <p>按最后更新时间归到本地的今天或昨天。顶部统计和导出跟随当前筛选，折线从左到右显示最近 12 个会话的数值。</p>

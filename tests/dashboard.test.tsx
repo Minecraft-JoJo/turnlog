@@ -7,8 +7,8 @@ import type { Session } from "../lib/sessions";
 
 const firstAt = new Date(2026, 11, 29, 22, 5, 7).getTime();
 const sessions: Session[] = [
-  { id: "cur", running: false, firstAt, day: "2026-12-30", time: "12:10", project: "Alpha", title: "导出报表", users: 2, manual: 1, shell: 1, shellReturns: 1, answers: 5, finals: 1, tools: 10 },
-  { id: "late", running: false, firstAt, day: "2026-12-30", time: "16:15", project: "Beta", title: "修正页眉", users: 1, manual: 1, shell: 0, shellReturns: 0, answers: 2, finals: 1, tools: 19 },
+  { id: "cur", running: false, firstAt, day: "2026-12-30", time: "12:10", project: "Alpha", title: "导出报表", users: 2, manual: 1, shell: 1, shellReturns: 1, answers: 15, finals: 1, tools: 10 },
+  { id: "late", running: false, firstAt, day: "2026-12-30", time: "16:15", project: "Beta", title: "修正页眉", users: 1, manual: 1, shell: 0, shellReturns: 0, answers: 18, finals: 1, tools: 19 },
   { id: "prev", running: false, firstAt: firstAt-36_000_000, day: "2026-12-29", time: "14:10", project: "Alpha", title: "清理样式", users: 3, manual: 1, shell: 1, shellReturns: 0, answers: 3, finals: 1, tools: 11 },
 ];
 
@@ -42,7 +42,8 @@ it("本地概览、规则和项目只有本机判定，无需登录或额外请�
   await user.click(screen.getByRole("button", { name: "统计规则" }));
   const dialog = screen.getByRole("dialog");
   expect(dialog.textContent).toContain("输入轮次 ≥ 2 轮");
-  expect(dialog.textContent).toContain("AI 轮次 + 工具调用 ≥ 15 轮");
+  expect(dialog.textContent).toContain("AI 轮次 ≥ 15 轮");
+  expect(dialog.textContent).not.toContain("AI 轮次 + 工具调用");
   expect(dialog.textContent).toContain("Shell");
   expect(dialog.textContent).toContain("Harness");
   expect(dialog.textContent).not.toMatch(/平台|导入/);
@@ -134,6 +135,26 @@ it("按项目筛选后达标率同步，按输入轮次排序包含后台回传"
   expect(screen.getByText("100%")).toBeTruthy();
 });
 
+it("工具调用无法补齐 AI 轮次，列表、详情、项目与未达标筛选一致", async () => {
+  const user = userEvent.setup();
+  const item = { ...sessions[0], answers: 14, tools: 100, running: true };
+  render(<Dashboard today={item.day} sessions={[item]} onRefresh={() => {}} />);
+  expect(screen.getByText("输入轮次 ≥ 2 轮，AI 轮次 ≥ 15 轮")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: /^未达标/ }));
+  const row = within(screen.getByRole("row", { name: /导出报表/ }));
+  expect(row.getByText("AI 轮次不足")).toBeTruthy();
+  expect(row.getByText("在运行")).toBeTruthy();
+  expect(row.getByTitle("14 / 15 轮")).toBeTruthy();
+  await user.click(row.getByRole("button", { name: "查看会话：导出报表" }));
+  const detail = within(screen.getByRole("dialog"));
+  const progress = detail.getByRole("progressbar", { name: "AI 轮次" }) as HTMLProgressElement;
+  expect([progress.value, progress.max]).toEqual([14, 15]);
+  expect(detail.getByText("还差 1 轮")).toBeTruthy();
+  await user.click(detail.getByRole("button", { name: "关闭" }));
+  await user.click(screen.getByRole("button", { name: "项目统计" }));
+  expect(within(screen.getByRole("row", { name: /Alpha/ })).getByText("0%")).toBeTruthy();
+});
+
 it("查看会话可以分别核对两项标准", async () => {
   const user = setup();
   const row = within(screen.getByRole("row", { name: /修正页眉/ }));
@@ -146,13 +167,13 @@ it("查看会话可以分别核对两项标准", async () => {
   expect(panel.getByText("2026-12-29 22:05:07")).toBeTruthy();
   expect(screen.getByRole("dialog").textContent).not.toMatch(/平台|未同步/);
   expect(panel.getByText("还差 1 轮")).toBeTruthy();
-  expect(panel.getByText(/AI 轮次 2.*19 次工具调用/)).toBeTruthy();
+  expect(panel.getByText(/工具调用 19 次/)).toBeTruthy();
   await user.click(panel.getByRole("button", { name: "关闭" }));
   expect(screen.queryByRole("dialog")).toBeNull();
   await user.click(screen.getByRole("button", { name: "查看会话：导出报表" }));
   const detail = screen.getByRole("dialog").textContent;
   expect(detail).toMatch(/用户轮次.*1 轮.*Shell 输出.*1 次.*前台 0.*后台回传 1.*其他输入.*0 轮/);
-  expect(detail).toMatch(/终答 1.*工具步骤 4/);
+  expect(detail).toMatch(/终答 1.*工具步骤 14/);
 });
 
 it("输入轮次在统计和列表分别列出用户、Shell 和其他输入，详情再拆分 Shell", async () => {

@@ -359,7 +359,7 @@ export function Dashboard({
           {rows.length > 0 && (
             <div className="list-footer">
               <span>共 {rows.length} 个会话</span>
-              <span className="thresholds">输入轮次 ≥ {limits.users} 轮，AI 轮次 + 工具调用 ≥ {limits.total} 轮</span>
+              <span className="thresholds">输入轮次 ≥ {limits.users} 轮，AI 轮次 ≥ {limits.answers} 轮</span>
               {!isProjects && pages > 1 && (
                 <Pagination position="底部" current={current} pages={pages} go={goToPage} />
               )}

@@ -14,7 +14,7 @@ const row: Session = {
   id: "ses_test", running: false, firstAt, day: "2026-12-29", time: "23:57", project: "App", title: "核对界面",
   manual: 1, users: 1, shell: 0, shellReturns: 0, answers: 2, finals: 1, tools: 3,
 };
-const passed = { ...row, id: "passed", title: "已完成", users: 2, manual: 2, tools: 13 };
+const passed = { ...row, id: "passed", title: "已完成", users: 2, manual: 2, answers: 15, tools: 0 };
 const today = "2026-12-30";
 function panel(...sessions: Session[]) {
   return <SessionApp snapshot={{ today, sessions, updated: "00:40" }} />;
@@ -115,7 +115,7 @@ it("警告中复制标题不确认警告，也不修改确认记录", async () =
 });
 
 it("默认自动检查；跨日期和筛选合并到期项，忽略已达标项。必须确定，刷新后不再提示同一档", async () => {
-  const other = { ...row, firstAt: firstAt - 4 * hour, title: "另一项", id: "ses_other", users: 2 };
+  const other = { ...row, firstAt: firstAt - 4 * hour, title: "另一项", id: "ses_other", users: 2, answers: 14, tools: 100 };
   const app = render(panel(row, other, passed));
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "搜不到" } });
   await flush();
@@ -126,7 +126,9 @@ it("默认自动检查；跨日期和筛选合并到期项，忽略已达标项�
   expect(dialog().textContent).toContain("1 小时");
   expect(dialog().textContent).toContain("5 小时");
   expect(dialog().textContent).toContain("输入轮次还差 1 轮");
-  expect(dialog().textContent).toContain("AI + 工具还差 10 轮");
+  expect(dialog().textContent).toContain("AI 轮次还差 13 轮");
+  expect(dialog().textContent).toContain("AI 轮次还差 1 轮");
+  expect(dialog().textContent).not.toContain("AI + 工具");
   expect(dialog().textContent).not.toContain("已完成");
   expect(beep).toHaveBeenCalledTimes(1);
   expect(fireEvent(dialog(), new Event("cancel", { cancelable: true }))).toBe(false);

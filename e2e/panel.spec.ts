@@ -12,12 +12,12 @@ test("详情、规则和键盘焦点", async ({ page }) => {
   await open.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog").getByText("在运行")).toBeVisible();
-  await expect(page.getByRole("dialog")).toContainText("AI 轮次 8");
+  await expect(page.getByRole("dialog")).toContainText("AI 轮次 18");
   await expect(page.getByRole("dialog")).toContainText("前台 1 次 · 后台回传 1 次");
   await page.keyboard.press("Escape");
   await expect(open).toBeFocused();
   await page.getByRole("button", { name: "统计规则" }).click();
-  await expect(page.getByRole("dialog")).toContainText("15");
+  await expect(page.getByRole("dialog")).toContainText("AI 轮次 ≥ 15 轮");
   await page.keyboard.press("/");
   await expect(page.getByRole("searchbox")).not.toBeFocused();
   await page.getByRole("button", { name: "关闭" }).click();
@@ -129,6 +129,11 @@ test("窄屏、平板和桌面不产生横向溢出，可在移动端打开会�
     expect(await page.evaluate(() => document.documentElement.scrollWidth), `${width}px`).toBeLessThanOrEqual(width);
     await expect(page.getByRole("row", { name: /修复 Markdown/ }).getByText("在运行")).toBeVisible();
     await expect(page.getByRole("row", { name: /会话统计面板设计/ }).getByText("在运行")).toBeVisible();
+    const short = page.getByRole("row", { name: /补充登录模块/ }).getByText("AI 轮次不足");
+    await expect(short).toBeVisible();
+    expect(await short.evaluate(badge =>
+      badge.getBoundingClientRect().right <= badge.closest("td")!.getBoundingClientRect().right
+    ), `${width}px：未达标提示不越出状态列`).toBe(true);
     expect(await page.locator("th button, .input-sources, .title-line, .running-label").evaluateAll(nodes =>
       nodes.some(node => node.scrollWidth > node.clientWidth + 1)), `${width}px`).toBe(false);
   }

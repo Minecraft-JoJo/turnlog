@@ -9,7 +9,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 const today = "2026-12-30";
 const snapshot = {
   today, updated: "14:05",
-  sessions: [{ id: "cur", running: false, firstAt: new Date(2026,11,30,10).getTime(), day: today, time: "13:20", project: "App", title: "本机夹具", users: 2, manual: 1, shell: 1, shellReturns: 0, answers: 3, finals: 1, tools: 12 }],
+  sessions: [{ id: "cur", running: false, firstAt: new Date(2026,11,30,10).getTime(), day: today, time: "13:20", project: "App", title: "本机夹具", users: 2, manual: 1, shell: 1, shellReturns: 0, answers: 15, finals: 1, tools: 12 }],
 };
 const failed = { today, sessions: null };
 const starKey = "turnlog:local:stars:v1";

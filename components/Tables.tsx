@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight } from "lucide-react";
-import { assess, formatFirstAt, limits, otherInputs, summarize, type HarnessCounts, type Session, type SortKey } from "../lib/sessions";
+import { activityTotal, assess, formatFirstAt, limits, otherInputs, summarize, type HarnessCounts, type Session, type SortKey } from "../lib/sessions";
 import { CopyTitle } from "./CopyTitle";
 import { Project, StarButton, StateLabel } from "./SessionInfo";
 
@@ -56,7 +56,7 @@ export function SessionTable({ rows, sort, direction, onSort, onOpen, stars, onS
       </thead>
       <tbody>
         {rows.map(row => {
-          const { total, status, missingUsers, missingTotal } = assess(row);
+          const { status, missingUsers, missingAnswers } = assess(row);
           return (
             <tr key={row.id} onClick={event => {
               if ((event.target as Element).closest("button, code")) return;
@@ -78,17 +78,17 @@ export function SessionTable({ rows, sort, direction, onSort, onOpen, stars, onS
               </td>
               <td className="col-project"><Project name={row.project} /></td>
               <InputCell counts={row} short={missingUsers > 0} />
-              <td><span className="mobile-label">AI 轮次</span>{row.answers}</td>
-              <td><span className="mobile-label">工具调用</span>{row.tools}</td>
-              <td className="col-total">
-                <span className="mobile-label">AI + 工具</span>
-                <span className={`total ${missingTotal ? "short" : ""}`}>
-                  <b>{total}</b>
-                  <span className="track" title={`${total} / ${limits.total} 轮`}>
-                    <span style={{ width: `${Math.min(100, total / limits.total * 100)}%` }} />
+              <td className="col-answers">
+                <span className="mobile-label">AI 轮次</span>
+                <span className={`answer-progress ${missingAnswers ? "short" : ""}`}>
+                  <b>{row.answers}</b>
+                  <span className="track" title={`${row.answers} / ${limits.answers} 轮`}>
+                    <span style={{ width: `${Math.min(100, row.answers / limits.answers * 100)}%` }} />
                   </span>
                 </span>
               </td>
+              <td><span className="mobile-label">工具调用</span>{row.tools}</td>
+              <td title="仅供参考，不参与达标判定"><span className="mobile-label">AI + 工具</span>{activityTotal(row)}</td>
               <td className="col-status"><StateLabel status={status} running={row.running} /></td>
               <td className="col-firstAt">
                 <span className="mobile-label">首次发送</span>
