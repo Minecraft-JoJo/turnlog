@@ -49,7 +49,8 @@ test("切日时统计与列表过渡，减少动态效果时立即切换，快�
     const animated = await page.evaluate(async yesterday => {
       await Promise.allSettled(document.getAnimations().map(a => a.finished));
       const effects = new Set<string>();
-      document.querySelectorAll<HTMLButtonElement>(".period button")[yesterday ? 1 : 0].click();
+      const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>(".period button"));
+      buttons.find(b => b.textContent === (yesterday ? "前一天" : "今天"))!.click();
       for (let i = 0; i < 30; i++) {
         await new Promise(requestAnimationFrame);
         for (const animation of document.getAnimations()) {
@@ -110,7 +111,7 @@ test("刷新不改变同一天的记录；CSV 仅有当前筛选的项目", asyn
   expect(lines.slice(1).every(line => line.includes('"LumiMD"'))).toBe(true);
 });
 
-test("星标在刷新后保留，跨两天清理且不存正文", async ({ page }) => {
+test("星标在刷新和跨日后保留，只保存 ID", async ({ page }) => {
   await page.getByRole("button", { name: /^星标：修复 Markdown/ }).click();
   await page.reload();
   await expect(page.getByRole("button", { name: /^取消星标：修复 Markdown/ })).toBeVisible();
@@ -118,7 +119,58 @@ test("星标在刷新后保留，跨两天清理且不存正文", async ({ page 
   await page.clock.setFixedTime(new Date("2027-01-01T00:01:00+08:00"));
   await page.getByRole("button", { name: "刷新数据" }).click();
   await expect(page.getByText(/2027年1月1日/)).toBeVisible();
-  await expect.poll(() => page.evaluate(() => JSON.stringify(localStorage))).not.toContain("2026-12-30");
+  await page.getByRole("button", { name: "前一天" }).click();
+  await page.getByRole("button", { name: "前一天" }).click();
+  await expect(page.getByRole("button", { name: /^取消星标：修复 Markdown/ })).toBeVisible();
+});
+
+test("示例整页刷新后保留选中日，回到今天仍是示例模式", async ({ page }) => {
+  const date = page.locator(".day time");
+  await page.getByRole("button", { name: "前一天" }).click();
+  await expect(date).toHaveAttribute("datetime", "2026-12-29");
+  await page.reload();
+  await expect(date).toHaveAttribute("datetime", "2026-12-29");
+  await expect(page.getByRole("switch")).toHaveCount(0);
+  await page.getByRole("button", { name: "今天" }).click();
+  await expect(page).toHaveURL("/?demo=1");
+  await expect(page.getByText("75%")).toBeVisible();
+});
+
+test("月历可在手机、横屏和桌面上切换年份，键盘选日或退出", async ({ page }) => {
+  const trigger = page.getByRole("button", { name: /选择日期/ });
+  const calendar = page.getByRole("dialog", { name: "选择日期" });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const [width, height] of [[320, 640], [375, 812], [640, 760], [844, 390], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    await trigger.click();
+    await expect(calendar.getByRole("button", { name: "2026年12月30日" })).toBeFocused();
+    await calendar.getByRole("button", { name: "下一年" }).click();
+    await calendar.getByRole("button", { name: "下个月" }).click();
+    await expect(calendar.getByRole("button", { name: "2028年1月31日" })).toBeInViewport();
+    expect(await calendar.evaluate(c => {
+      const r = c.getBoundingClientRect();
+      return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+    }), `${width}px`).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toContainText("2026年12月30日");
+    expect(await page.locator(".heading").evaluate(el =>
+      el.querySelector(".heading-actions")!.getBoundingClientRect().top -
+      el.querySelector("h1")!.getBoundingClientRect().top
+    ), `${width}px 标题与操作区最多两行`).toBeLessThan(75);
+  }
+  await trigger.press("Enter");
+  await page.keyboard.press("Shift+PageUp");
+  await page.keyboard.press("PageUp");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(trigger).toContainText("2025年12月7日");
+  await expect(trigger).toBeFocused();
+  await expect(page.locator(".session-identity code").first()).toContainText("demo-2025-12-07-");
+  await page.getByRole("button", { name: "今天" }).click();
+  await page.getByRole("button", { name: "后一天" }).click();
+  await expect(page.getByText("当天暂无会话")).toBeVisible();
+  await expect(page.getByRole("button", { name: "导出 CSV" })).toBeDisabled();
 });
 
 test("窄屏、平板和桌面不产生横向溢出，可在移动端打开会话", async ({ page }) => {
@@ -150,9 +202,13 @@ test("浅色与深色的主要页面通过 WCAG A / AA 自动检查", async ({ p
   for (const dark of [true, false]) {
     if (!dark) await page.getByRole("button", { name: "切换到浅色模式" }).click();
     await page.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished)));
-    const { violations } = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-    expect(violations.map(v => [v.id, v.nodes.slice(0, 2).map(n => n.failureSummary)])).toEqual([]);
+    for (const calendar of [false, true]) {
+      if (calendar) await page.getByRole("button", { name: /选择日期/ }).click();
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+      expect(violations.map(v => [v.id, v.nodes.slice(0, 2).map(n => n.failureSummary)])).toEqual([]);
+      if (calendar) await page.keyboard.press("Escape");
+    }
   }
 });
 

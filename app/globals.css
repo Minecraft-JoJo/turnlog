@@ -229,27 +229,69 @@ nav button[aria-current]::after, .filter-tabs button[aria-pressed="true"]::after
 .heading { justify-content: space-between; gap: 20px; padding: 33px 0 24px; }
 .heading-title { gap: 20px; }
 h1 { font-size: 1.625rem; line-height: 1.38; letter-spacing: -.025em; font-weight: 700; }
-.day { color: var(--muted); gap: 7px; margin-top: 5px; font-size: .83rem; }
-.day::before { content: ""; width: 1px; height: 17px; background: var(--border); margin-right: 11px; }
-.heading-actions { gap: 12px; }
-.period { padding: 4px; border-radius: 10px; background: var(--well); gap: 3px; position: relative; isolation: isolate; }
-.period::before {
-  content: "";
-  position: absolute;
-  inset: 4px auto 4px 4px;
-  width: calc((100% - 11px) / 2);
-  z-index: -1;
-  border-radius: 7px;
+.date-picker { position: relative; z-index: 2; }
+.day {
+  color: var(--body);
+  gap: 7px;
+  min-height: 38px;
+  padding: 0 9px;
+  font-size: .84rem;
+  border: 1px solid var(--border);
+  border-radius: 9px;
   background: var(--paper);
-  box-shadow: 0 1px 4px rgb(25 39 72 / 10%);
-  transition: transform .22s var(--arrive), background-color .18s;
+  box-shadow: var(--shadow);
 }
-.period:has(button:last-child[aria-pressed="true"])::before { transform: translateX(calc(100% + 3px)); }
-.period button { border-radius: 7px; color: var(--muted); min-width: 62px; height: 32px; font-size: .85rem; }
-.period button:hover { color: var(--ink); }
+.day svg { color: var(--muted); }
+.day:hover, .day[aria-expanded="true"] { border-color: var(--accent); }
+.day[aria-expanded="true"] svg { color: var(--accent); }
+.calendar {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: min(310px, calc(100vw - 24px));
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--paper);
+  box-shadow: 0 10px 30px rgb(7 14 34 / 18%);
+}
+.calendar-nav, .calendar-days { display: grid; text-align: center; align-items: center; }
+.calendar-nav { grid-template-columns: 36px 36px 1fr 36px 36px; margin-bottom: 5px; }
+.calendar-nav strong { font-size: .93rem; font-weight: 620; }
+.calendar button { height: 36px; color: var(--body); border-radius: 8px; }
+.calendar button:hover:not(:disabled) { background: var(--well); color: var(--ink); }
+.calendar button:focus-visible { outline-offset: 0; }
+.calendar-days { grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.calendar-days span { color: var(--muted); line-height: 32px; font-size: .78rem; }
+.calendar-days button[aria-current="date"] {
+  color: var(--accent);
+  font-weight: 650;
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.calendar-days button[aria-pressed="true"], .calendar-days button[aria-pressed="true"]:hover {
+  color: white;
+  font-weight: 650;
+  background: var(--action);
+  box-shadow: none;
+}
+.calendar-days button[aria-pressed="true"]:focus-visible { outline-offset: 2px; }
+.heading-actions { gap: 12px; }
+.period { padding: 4px; border-radius: 10px; background: var(--well); gap: 3px; }
+.period button {
+  border-radius: 7px;
+  color: var(--body);
+  min-width: 60px;
+  height: 32px;
+  padding: 0 9px;
+  gap: 3px;
+  font-size: .84rem;
+}
+.period button:hover:not(:disabled) { background: var(--paper); }
 .period button[aria-pressed="true"] {
+  background: var(--paper);
   color: var(--accent);
   font-weight: 600;
+  box-shadow: 0 1px 4px rgb(25 39 72 / 10%);
 }
 .control {
   background: var(--paper);
@@ -363,7 +405,7 @@ footer { display: flex; justify-content: space-between; gap: 8px; padding: 18px 
   .dial { width: 32%; right: 5%; }
   .heading { padding: 25px 0 20px; }
   .heading-title { gap: 12px; }
-  .day::before { margin-right: 5px; }
+  .period button { padding: 0 6px; min-width: 52px; }
   .results { margin-top: 18px; }
 }
 @media (max-width: 800px) {
@@ -374,10 +416,9 @@ footer { display: flex; justify-content: space-between; gap: 8px; padding: 18px 
   nav { gap: 14px; }
   nav button { font-size: .825rem; gap: 6px; }
   .demo { font-size: .71rem; padding: 4px 6px; }
-  .heading-title { flex-direction: column; align-items: flex-start; gap: 3px; }
+  .heading-title { flex-direction: column; align-items: flex-start; gap: 6px; }
   h1 { font-size: 1.45rem; }
-  .day { margin: 0; font-size: .76rem; }
-  .day::before { display: none; }
+  .day { font-size: .78rem; }
   .metrics { grid-template-columns: repeat(2, 1fr); gap: 12px; }
   .metric { padding: 14px 18px; }
   .metric strong { margin-top: 6px; }
@@ -405,11 +446,16 @@ footer { display: flex; justify-content: space-between; gap: 8px; padding: 18px 
 @media (max-width: 395px) {
   .source-suffix { display: none; }
 }
-@media (max-width: 540px) {
-  .wrap { width: calc(100% - 32px); }
+@media (max-width: 665px) {
   .heading-title, .heading-actions { width: 100%; flex-direction: row; align-items: center; justify-content: space-between; }
   .period { margin-right: auto; }
-  .period button { min-width: 60px; }
+  .calendar { left: auto; right: 0; }
+  .calendar button { height: 38px; }
+}
+@media (max-width: 540px) {
+  .wrap { width: calc(100% - 32px); }
+  .period button { min-width: 51px; padding: 0 5px; }
+  .period svg { display: none; }
   .metric { padding: 11px 13px 14px; border-radius: 12px; }
   .metric strong { font-size: 1.66rem; margin: 8px 4px 0 0; }
   .metric-label { height: 26px; font-size: .8rem; gap: 7px; }
@@ -426,9 +472,15 @@ footer { display: flex; justify-content: space-between; gap: 8px; padding: 18px 
   .brand { font-size: 1.16rem; }
   .metric { padding-inline: 10px; }
   .metric strong { font-size: 1.48rem; }
-  .period button { min-width: 49px; }
+  .day { gap: 4px; padding: 0 6px; font-size: .75rem; }
+  .period button { min-width: 46px; padding: 0 3px; font-size: .8rem; }
+  .heading-actions .primary svg { display: none; }
+  .heading-actions .primary { padding-inline: 9px; }
   .heading-actions { gap: 6px; }
   .metric-label, nav button { font-size: .76rem; gap: 4px; }
   .theme, .rules-btn { width: 36px; }
   .header-tools { gap: 5px; }
+}
+@media (max-height: 550px) {
+  .calendar { position: fixed; inset: 0; height: fit-content; max-height: calc(100dvh - 16px); overflow-y: auto; margin: auto; }
 }

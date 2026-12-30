@@ -28,10 +28,10 @@
 
 **Interfaces:** `readLocal(file?, now?, day?: string): Promise<Session[]>`；页面快照增加 `day`，提醒以 `today` 为准。
 
-- [ ] 写测试：`expect(ids).toEqual(["cur","past"])`，并发读取未来、检查闰日与错误参数、排除历史警告。
-- [ ] `npm test -- tests/local.test.ts tests/page.test.tsx tests/alerts.test.tsx` 应先因未支持选日而失败。
-- [ ] 校验日期并传入快照；用本地相邻零时构造半开区间，按查询范围合并请求；隔离警告和失败快照。
-- [ ] 重跑上述测试，确认通过，按路径提交。
+- [x] 写测试：`expect(ids).toEqual(["cur","past"])`，并发读取未来、检查闰日与错误参数、排除历史警告。
+- [x] `npm test -- tests/local.test.ts tests/page.test.tsx tests/alerts.test.tsx` 应先因未支持选日而失败。
+- [x] 校验日期并传入快照；用本地相邻零时构造半开区间，按查询范围合并请求；隔离警告和失败快照。
+- [x] 重跑上述测试，确认通过，按路径提交。
 
 ### Task 2: 月历、快捷操作和验证
 
@@ -39,12 +39,12 @@
 
 **Interfaces:** `day: string`、`today: string`、`onDayChange(day: string): void`，共用任务 1 的日期格式。
 
-- [ ] 写交互测试：`expect(day).toBe("2024-02-29")`，核对前后一天、今天、空日、星标、错误、刷新及导出。
-- [ ] `npm test -- tests/dashboard.test.tsx tests/session-app.test.tsx tests/sessions.test.ts` 应先因缺少月历和快捷按钮而失败。
-- [ ] 实现月历与三个按钮，本机用 `router.replace`，示例在浏览器内按日更新。保留星标，调整窄屏和规则文案。
-- [ ] 重跑上述测试，核对桌面和手机虚构数据，更新文档与交接单，按路径提交。
+- [x] 写交互测试：`expect(day).toBe("2024-02-29")`，核对前后一天、今天、空日、星标、错误、刷新及导出。
+- [x] `npm test -- tests/dashboard.test.tsx tests/session-app.test.tsx tests/sessions.test.ts` 应先因缺少月历和快捷按钮而失败。
+- [x] 实现月历与三个按钮，本机用 `router.replace`，示例在浏览器内按日更新。保留星标，调整窄屏和规则文案。
+- [x] 重跑上述测试，核对桌面和手机虚构数据，更新文档与交接单，按路径提交。
 
 ## 验收
 
-- [ ] `npm test` 仅允许交接单记录的三项启动器失败；`npm test -- --exclude tests/launcher.test.ts` 全通过。
-- [ ] `npm run typecheck`、`npm run lint -- --max-warnings=0`、`npm run build`、`npm run check:local` 和 `git diff --check` 通过。复查改动范围和隐私。
+- [x] `npm test` 仅允许交接单记录的三项启动器失败；`npm test -- --exclude tests/launcher.test.ts` 全通过。
+- [x] `npm run typecheck`、`npm run lint -- --max-warnings=0`、`npm run build`、`npm run check:local` 和 `git diff --check` 通过。复查改动范围和隐私。

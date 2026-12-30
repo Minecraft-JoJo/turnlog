@@ -25,6 +25,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  window.history.replaceState(null, "", "/");
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -42,7 +43,12 @@ it("首次读取失败不显示示例或空统计，不清掉星标；恢复后�
   app.rerender(<SessionApp snapshot={snapshot} />);
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.getByRole("button", { name: "取消星标：本机夹具" })).toBeTruthy();
-  expect(localStorage.getItem(starKey)).toBe('["cur"]');
+  expect(localStorage.getItem(starKey)).toBe('["cur","past"]');
+  app.rerender(<SessionApp snapshot={{ ...snapshot, day: "2024-02-29", sessions: [
+    { ...snapshot.sessions[0], id: "past", day: "2024-02-29", title: "早期星标" },
+  ] }} />);
+  expect(screen.getByRole("button", { name: "取消星标：早期星标" })).toBeTruthy();
+  expect(screen.queryByText("本机夹具")).toBeNull();
 });
 
 it("同日失败保留最后成功时间与筛选，恢复后替换计数，跨日不带出旧快照", () => {
@@ -96,10 +102,30 @@ it("示例在浏览器内切日和刷新，星标与本机隔离", () => {
   vi.setSystemTime(new Date(2027, 0, 1, 0, 5));
   fireEvent.click(screen.getByRole("button", { name: "刷新数据" }));
   expect(screen.getByText(/2027年1月1日/)).toBeTruthy();
-  expect(localStorage.getItem("turnlog:demo:stars:v1")).toBe("[]");
+  expect(localStorage.getItem("turnlog:demo:stars:v1")).toContain("demo-2026-12-30-0");
+  fireEvent.click(screen.getByRole("button", { name: "前一天" }));
+  fireEvent.click(screen.getByRole("button", { name: "前一天" }));
+  fireEvent.click(screen.getByRole("button", { name: "刷新数据" }));
+  expect(screen.getByRole("button", { name: /^取消星标：修复 Markdown/ })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "今天" }));
+  fireEvent.click(screen.getByRole("button", { name: "后一天" }));
+  expect(screen.getByText("当天暂无会话")).toBeTruthy();
   expect(localStorage.getItem(starKey)).toBe('["cur"]');
   expect(refresh).not.toHaveBeenCalled();
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it("选过的未来日期变成今天后，点今天可恢复跨午夜自动跟随", () => {
+  window.history.replaceState(null, "", "?demo=1&date=2026-12-31");
+  render(<SessionApp snapshot="demo" />);
+  expect(screen.getByText("当天暂无会话")).toBeTruthy();
+  vi.setSystemTime(new Date(2026, 11, 31, 0, 5));
+  fireEvent.click(screen.getByRole("button", { name: "刷新数据" }));
+  expect(screen.getByText(/2026年12月31日/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "今天" }));
+  vi.setSystemTime(new Date(2027, 0, 1, 0, 5));
+  fireEvent.click(screen.getByRole("button", { name: "刷新数据" }));
+  expect(document.querySelector<HTMLTimeElement>(".day time")?.dateTime).toBe("2027-01-01");
 });
 
 it("本机导出包含筛选命中的所有分页和会话 ID，排除未命中的行", async () => {
@@ -108,7 +134,10 @@ it("本机导出包含筛选命中的所有分页和会话 ID，排除未命中�
   const sessions = Array.from({ length: 27 }, (_, i) => ({
     ...snapshot.sessions[0], id: `row-${i}`, title: `测试会话 ${i}`, users: i === 26 ? 1 : 2, shell: i === 26 ? 0 : 1,
   }));
-  render(<SessionApp snapshot={{ ...snapshot, sessions }} />);
+  const day = "2024-02-29";
+  render(<SessionApp snapshot={{ ...snapshot, day, sessions: [
+    ...sessions.map(s => ({ ...s, day, firstAt: new Date(2024, 1, 29, 10).getTime() })), ...snapshot.sessions,
+  ] }} />);
   fireEvent.click(screen.getByRole("button", { name: /^已达标/ }));
   expect(screen.getAllByRole("button", { name: /^查看会话：/ })).toHaveLength(25);
 
@@ -124,7 +153,7 @@ it("本机导出包含筛选命中的所有分页和会话 ID，排除未命中�
     static revokeObjectURL() {}
   });
   fireEvent.click(screen.getByRole("button", { name: "导出 CSV" }));
-  expect(filename).toBe("Turnlog-本机会话-2026-12-30.csv");
+  expect(filename).toBe("Turnlog-本机会话-2024-02-29.csv");
   expect(file).toBeInstanceOf(Blob);
   const reader = new FileReader();
   const text = new Promise<string>((resolve, reject) => {
@@ -136,7 +165,8 @@ it("本机导出包含筛选命中的所有分页和会话 ID，排除未命中�
   expect(csv.split("\r\n")).toHaveLength(27);
   expect(csv).toContain('"row-25"');
   expect(csv).not.toContain('"row-26"');
-  expect(csv).toContain('"2026-12-30 10:00:00"');
+  expect(csv).toContain('"2024-02-29 10:00:00"');
+  expect(csv).not.toContain("本机夹具");
   expect(csv).not.toMatch(/平台|未同步/);
   expect(fetch).not.toHaveBeenCalled();
 });

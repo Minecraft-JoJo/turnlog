@@ -43,12 +43,12 @@ describe("本地日期和筛选", () => {
     expect(dateKey(new Date(2024, 2, 1), -1)).toBe("2024-02-29");
   });
 
-  it("跨日时旧的今天变成昨天，前天不再展示", () => {
-    const first = demoSessions("2026-12-31");
-    const next = demoSessions("2027-01-01");
-    expect([...new Set(next.map(row => row.day))].sort()).toEqual(["2026-12-31", "2027-01-01"]);
-    expect(next.filter(s => s.day === "2026-12-31")).toEqual(first.filter(s => s.day === "2026-12-31"));
-    expect(new Set(next.map(s => s.id)).size).toBe(next.length);
+  it("示例按选中日生成，早期日期可重复打开且各日 ID 不重叠", () => {
+    const historic = demoSessions("2024-02-29");
+    expect([...new Set(historic.map(row => row.day))]).toEqual(["2024-02-29"]);
+    expect(demoSessions("2024-02-29")).toEqual(historic);
+    const combined = [...historic, ...demoSessions("2024-03-01")];
+    expect(new Set(combined.map(s => s.id)).size).toBe(combined.length);
   });
 
   it("按日期、项目、状态、搜索词取交集，搜索忽略空格和大小写", () => {

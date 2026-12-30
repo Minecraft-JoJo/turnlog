@@ -1,9 +1,8 @@
-import { dateKey, type Session } from "./sessions";
+import type { Session } from "./sessions";
 
 type Example = [time: string, project: string, title: string, users: number, answers: number, tools: number, running?: boolean];
 
-// Fictional summaries only. The samples alternate by calendar day so that
-// yesterday still matches what was displayed before midnight.
+// Alternate fictional summaries by calendar day so revisiting a date is stable.
 const samples: Example[][] = [
   [
     ["13:42", "LumiMD", "修复 Markdown 导出乱码问题", 5, 18, 24, true],
@@ -32,21 +31,18 @@ const samples: Example[][] = [
   ],
 ];
 
-export function demoSessions(today: string): Session[] {
-  const yesterday = dateKey(new Date(`${today}T12:00:00`), -1);
-  return [today, yesterday].flatMap(day => {
-    const ordinal = (Date.parse(day) - Date.parse("2026-12-30")) / 86_400_000;
-    return samples[Math.abs(ordinal) % samples.length].map(
-      ([time, project, title, users, answers, tools, running = false], index) => {
-        const shell = index === 0 ? 2 : users >= 2 && index % 2 === 0 ? 1 : 0;
-        const other = users >= 3 && index % 4 === 1 ? 1 : 0;
-        return {
-          id: `demo-${day}-${index}`, day, time, project, title, running,
-          firstAt: new Date(`${day}T${time}:00`).getTime() - (12 + index * 3) * 60_000,
-          users, manual: users - shell - other, shell, shellReturns: index % 4 === 0 ? Math.min(shell, 1) : 0,
-          answers, finals: 1, tools,
-        };
-      },
-    );
-  });
+export function demoSessions(day: string): Session[] {
+  const ordinal = (Date.parse(day) - Date.parse("2026-12-30")) / 86_400_000;
+  return samples[Math.abs(ordinal) % samples.length].map(
+    ([time, project, title, users, answers, tools, running = false], index) => {
+      const shell = index === 0 ? 2 : users >= 2 && index % 2 === 0 ? 1 : 0;
+      const other = users >= 3 && index % 4 === 1 ? 1 : 0;
+      return {
+        id: `demo-${day}-${index}`, day, time, project, title, running,
+        firstAt: new Date(`${day}T${time}:00`).getTime() - (12 + index * 3) * 60_000,
+        users, manual: users - shell - other, shell, shellReturns: index % 4 === 0 ? Math.min(shell, 1) : 0,
+        answers, finals: 1, tools,
+      };
+    },
+  );
 }

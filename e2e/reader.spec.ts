@@ -62,6 +62,61 @@ test("只使用本机 SQLite 的计数，刷新后重新判断", async ({ page }
   await expect(page.locator(".col-status .badge")).toHaveText("已达标");
 });
 
+test("本机月历读取闰日记录，跨月、刷新和导出均跟随选择，近期警告独立", async ({ page }) => {
+  createFixture();
+  const db = new DatabaseSync(file);
+  const leap = new Date(2024, 1, 29, 23, 59).getTime();
+  db.exec(`
+    INSERT INTO session_v2 VALUES ('historic','/example/Past','闰日会话',null,${leap},null,null);
+    INSERT INTO session_message VALUES ('old1','historic',1,'user','{}',${leap - 5000});
+    INSERT INTO session_message VALUES ('old2','historic',2,'assistant','{"finish":"stop"}',${leap});
+    INSERT INTO session_part VALUES ('old2','historic','text','{}',null);
+  `);
+  db.close();
+  await page.goto("/?date=2024-03-01");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await expect(page.getByText("当天暂无会话")).toBeVisible();
+  await button("前一天").click();
+  await expect(page.getByText("闰日会话")).toBeVisible();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(page.getByText("本地会话夹具")).toHaveCount(0);
+  await button("星标：闰日会话").click();
+  await button("项目统计").click();
+  await button("后一天").click();
+  await expect(page.getByText("当天暂无会话")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "项目统计" })).toBeVisible();
+  await page.getByRole("button", { name: /选择日期/ }).click();
+  await button("上个月").click();
+  await button("2024年2月29日").click();
+  await expect(button("查看 Past 的会话")).toBeVisible();
+  await page.reload();
+  await expect(button("取消星标：闰日会话")).toBeVisible();
+  await button("刷新数据").click();
+  await expect(button("刷新数据")).toBeEnabled();
+  const download = page.waitForEvent("download");
+  await button("导出 CSV").click();
+  const result = await download;
+  expect(result.suggestedFilename()).toContain("2024-02-29");
+  const csv = Buffer.concat(await (await result.createReadStream()).toArray()).toString();
+  expect(csv).toContain('"historic"');
+  expect(csv).not.toContain('"demo-live"');
+  await button("今天").click();
+  await expect(page.getByText("本地会话夹具")).toBeVisible();
+  await expect(page).toHaveURL("/");
+});
+
+test("连续点两次前一天跨月退两天，慢查询不会覆盖后一次选择", async ({ page }) => {
+  createFixture();
+  await page.goto("/?date=2024-03-01");
+  const day = page.locator(".day time");
+  await expect(day).toHaveAttribute("datetime", "2024-03-01");
+  await page.getByRole("button", { name: "前一天" }).dblclick();
+  await expect(day).toHaveAttribute("datetime", "2024-02-28");
+  await expect(page).toHaveURL("/?date=2024-02-28");
+  await page.getByRole("button", { name: "后一天" }).dblclick();
+  await expect(day).toHaveAttribute("datetime", "2024-03-01");
+});
+
 test("库缺失时明确提示，恢复后可在窄屏查看本地详情", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto("/");

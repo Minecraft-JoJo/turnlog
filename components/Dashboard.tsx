@@ -6,9 +6,10 @@ import {
   Download, FolderClosed, Folders, LayoutDashboard, Moon, RefreshCw, Search,
   SearchX, Star, Sun, X,
 } from "lucide-react";
-import { addTransitionType, startTransition, useEffect, useLayoutEffect, useRef, useState, ViewTransition } from "react";
-import { dateKey, dialogSession, limits, selectSessions, summarize, toCsv, type Filter, type Session, type SortKey } from "../lib/sessions";
+import { addTransitionType, startTransition, useEffect, useLayoutEffect, useOptimistic, useRef, useState, ViewTransition } from "react";
+import { dialogSession, limits, selectSessions, summarize, toCsv, type Filter, type Session, type SortKey } from "../lib/sessions";
 import { Metrics } from "./Metrics";
+import { DayShortcuts, SessionDate } from "./SessionDate";
 import { InfoDialog } from "./SessionInfo";
 import { ProjectTable, SessionTable } from "./Tables";
 
@@ -59,10 +60,11 @@ function Pagination({ position, current, pages, go }: {
   );
 }
 
-function readStars(sessions: Session[], starKey: string): string[] {
+function readStars(starKey: string): string[] {
   try {
     const saved = JSON.parse(localStorage.getItem(starKey) ?? "[]");
-    return Array.isArray(saved) ? sessions.map(s => s.id).filter(id => saved.includes(id)) : [];
+    // A snapshot only covers a few days. Unloaded IDs may belong to other dates.
+    return Array.isArray(saved) ? saved.filter(id => typeof id === "string") : [];
   } catch { return []; }
 }
 
@@ -83,6 +85,8 @@ function download(rows: Session[], day: string, demo: boolean) {
 interface DashboardProps {
   sessions: Session[];
   today: string;
+  day: string;
+  onDayChange: (day: string) => void;
   updated?: string;
   onRefresh: () => void;
   demo?: boolean;
@@ -92,12 +96,13 @@ interface DashboardProps {
 }
 
 export function Dashboard({
-  sessions, today, updated, onRefresh, demo = false, loading = false, localError = false, alertControl,
+  sessions, today, day, onDayChange, updated, onRefresh, demo = false, loading = false, localError = false, alertControl,
 }: DashboardProps) {
   const unavailable = localError && !updated;
   const starKey = demo ? "turnlog:demo:stars:v1" : "turnlog:local:stars:v1";
   const [view, setView] = useState<View>("overview");
-  const [yesterday, setYesterday] = useState(false);
+  // Repeated taps step from the latest request while the report is still loading or fading.
+  const [targetDay, setTargetDay] = useOptimistic(day);
   const [project, setProject] = useState("");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
@@ -105,16 +110,13 @@ export function Dashboard({
   const [direction, setDirection] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(1);
   const [dialog, setDialog] = useState<"rules" | Session | null>(null);
-  const [stars, setStars] = useState(() => readStars(sessions, starKey));
+  const [stars, setStars] = useState(() => readStars(starKey));
   const [dark, setDark] = useState(() => {
     try { return localStorage.getItem(themeKey) !== "light"; } catch { return true; }
   });
   const [refreshed, setRefreshed] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
   const resultPanel = useRef<HTMLElement>(null);
-  const day = yesterday ? dateKey(new Date(`${today}T12:00:00`), -1) : today;
-  const dateText = new Date(`${day}T12:00:00`).toLocaleDateString("zh-CN", { dateStyle: "full" })
-    .replace("星期", " 星期");
   const projects = [...new Set(sessions.filter(s => s.day === day).map(s => s.project))].sort();
   const scoped = view === "stars" ? sessions.filter(s => stars.includes(s.id)) : sessions;
   const options = { day, project, query, sort, direction };
@@ -154,7 +156,7 @@ export function Dashboard({
     function shortcut(e: KeyboardEvent) {
       if (e.key !== "/" || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
       // The browser restores focus before dispatching the dialog's async close event.
-      if (document.querySelector("dialog[open]") || e.target instanceof HTMLInputElement ||
+      if (document.querySelector("dialog[open], .calendar") || e.target instanceof HTMLInputElement ||
           e.target instanceof HTMLSelectElement) return;
       e.preventDefault();
       searchInput.current?.focus();
@@ -173,6 +175,21 @@ export function Dashboard({
     setProject("");
     setFilter("all");
     setPage(1);
+  }
+
+  function changeDay(next: string) {
+    if (next === targetDay) {
+      // A pinned future date can become today. Remove the pin without clearing filters.
+      if (next === today) onDayChange(today);
+      return;
+    }
+    startTransition(() => {
+      setTargetDay(next);
+      changePanel(() => {
+        onDayChange(next);
+        resetFilters();
+      });
+    });
   }
 
   function changeView(next: View) {
@@ -240,24 +257,15 @@ export function Dashboard({
         <div className="heading">
           <div className="heading-title">
             <h1 key={view}>{views.find(v => v.id === view)?.label}</h1>
-            <span className="day" key={day}><CalendarDays size={15} /><time dateTime={day}>{dateText}</time></span>
+            <SessionDate day={day} today={today} onDayChange={changeDay} />
           </div>
           <div className="heading-actions">
-            <div className="period" role="group" aria-label="日期">
-              {["今天", "昨天"].map((label, index) => (
-                <button key={label} aria-pressed={yesterday === Boolean(index)}
-                  onClick={() => {
-                    if (yesterday !== Boolean(index)) changePanel(() => { setYesterday(Boolean(index)); resetFilters(); });
-                  }}>
-                  {label}
-                </button>
-              ))}
-            </div>
+            <DayShortcuts day={targetDay} today={today} onDayChange={changeDay} />
             <button className="control refresh" aria-label="刷新数据" title="刷新数据" disabled={loading}
               onClick={() => { onRefresh(); if (demo) setRefreshed(true); }}>
               <RefreshCw size={17} className={refreshed || loading ? "spinning" : ""} />
             </button>
-            <button className="control primary" onClick={() => download(rows, day, demo)} disabled={!rows.length}>
+            <button className="control primary" onClick={() => download(rows, day, demo)} disabled={!rows.length || day !== targetDay}>
               <Download size={16} />导出 CSV
             </button>
           </div>
@@ -339,7 +347,7 @@ export function Dashboard({
             <div className="result-content">
               {!rows.length ? (
                 <div className="empty">
-                  {hasFilters ? <SearchX size={32} /> : <Star size={32} />}
+                  {hasFilters ? <SearchX size={32} /> : view === "stars" ? <Star size={32} /> : <CalendarDays size={32} />}
                   <h3>{hasFilters ? "没有匹配的会话" : view === "stars" ? "当天还没有星标会话" : "当天暂无会话"}</h3>
                   {hasFilters ? <button onClick={() => changePanel(resetFilters)}>清除筛选</button>
                     : view === "stars" && <button onClick={() => changeView("overview")}>去会话概览添加星标</button>}
@@ -366,7 +374,7 @@ export function Dashboard({
             </div>
           )}
         </section>}
-        <footer>{demo ? "仅展示今天和昨天的示例会话" : "按 OpenCode Harness 消息角色推算 · 仅统计本机主会话"}
+        <footer>{demo ? "仅展示虚构示例，未读取本机会话" : "按 OpenCode Harness 消息角色推算 · 仅统计本机主会话"}
           {updated && <span>每分钟刷新 · 最近刷新 {updated}</span>}
         </footer>
       </main>

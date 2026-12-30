@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { Dashboard } from "../components/Dashboard";
 import type { Session } from "../lib/sessions";
 
@@ -12,9 +13,16 @@ const sessions: Session[] = [
   { id: "prev", running: false, firstAt: firstAt-36_000_000, day: "2026-12-29", time: "14:10", project: "Alpha", title: "清理样式", users: 3, manual: 1, shell: 1, shellReturns: 0, answers: 3, finals: 1, tools: 11 },
 ];
 
-function setup() {
+const defaults = { today: "2026-12-30", day: "2026-12-30", onDayChange: () => {}, onRefresh: () => {} };
+
+function TestDashboard({ initialDay }: { initialDay: string }) {
+  const [day, setDay] = useState(initialDay);
+  return <Dashboard {...defaults} day={day} sessions={sessions} onDayChange={setDay} />;
+}
+
+function setup(initialDay = defaults.today) {
   const user = userEvent.setup();
-  render(<Dashboard today="2026-12-30" sessions={sessions} onRefresh={() => {}} />);
+  render(<TestDashboard initialDay={initialDay} />);
   return user;
 }
 
@@ -76,17 +84,74 @@ it("只显示选中那天的记录和统计", async () => {
   expect(screen.getByText("导出报表")).toBeTruthy();
   expect(screen.getByText("50%")).toBeTruthy();
   expect(screen.queryByText("清理样式")).toBeNull();
-  await user.click(screen.getByRole("button", { name: "昨天" }));
+  await user.click(screen.getByRole("button", { name: "前一天" }));
   expect(screen.getByText("清理样式")).toBeTruthy();
   expect(screen.getByText("0%")).toBeTruthy();
   expect(screen.queryByText("导出报表")).toBeNull();
 });
 
+it("前后以所选日为准，跨年可进未来，回到今天恢复列表并清空筛选", async () => {
+  const user = setup();
+  const click = (name: string) => user.click(screen.getByRole("button", { name }));
+  await click("后一天");
+  await click("后一天");
+  expect(screen.getByText(/2027年1月1日/)).toBeTruthy();
+  expect(screen.getByText("当天暂无会话")).toBeTruthy();
+  expect((screen.getByRole("button", { name: "导出 CSV" }) as HTMLButtonElement).disabled).toBe(true);
+  await click("前一天");
+  expect(screen.getByText(/2026年12月31日/)).toBeTruthy();
+  await user.type(screen.getByRole("searchbox"), "zzz");
+  await click("今天");
+  expect(screen.getByText("导出报表")).toBeTruthy();
+  expect((screen.getByRole("searchbox") as HTMLInputElement).value).toBe("");
+  expect(screen.getByRole("button", { name: "今天" }).getAttribute("aria-pressed")).toBe("true");
+});
+
+it("月历翻年、翻月不改列表，选择闰日后可逐日跨月", async () => {
+  const user = setup("2025-03-31");
+  const open = screen.getByRole("button", { name: /选择日期/ });
+  await user.click(open);
+  const calendar = within(screen.getByRole("dialog", { name: "选择日期" }));
+  await user.click(calendar.getByRole("button", { name: "上一年" }));
+  await user.click(calendar.getByRole("button", { name: "上个月" }));
+  expect(open.textContent).toContain("2025年3月31日");
+  const leap = calendar.getByRole("button", { name: "2024年2月29日" });
+  await user.click(leap);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(open.querySelector("time")?.dateTime).toBe("2024-02-29");
+  expect(document.activeElement).toBe(open);
+  await user.click(screen.getByRole("button", { name: "后一天" }));
+  expect(open.querySelector("time")?.dateTime).toBe("2024-03-01");
+  await user.click(screen.getByRole("button", { name: "前一天" }));
+  expect(open.querySelector("time")?.dateTime).toBe("2024-02-29");
+});
+
+it("月历可用方向键跨月，Esc 或点击外部取消，回车选日并保留视图", async () => {
+  const user = setup();
+  await user.click(screen.getByRole("button", { name: "项目统计" }));
+  const open = screen.getByRole("button", { name: /选择日期/ });
+  await user.click(open);
+  const active = () => document.activeElement?.getAttribute("aria-label");
+  expect(active()).toBe("2026年12月30日");
+  expect(document.activeElement?.getAttribute("aria-current")).toBe("date");
+  await user.keyboard("{ArrowRight}{ArrowRight}");
+  expect(active()).toBe("2027年1月1日");
+  await user.keyboard("{Escape}");
+  expect(document.activeElement).toBe(open);
+  expect(open.querySelector("time")?.dateTime).toBe(defaults.today);
+  await user.click(open);
+  await user.click(screen.getByRole("heading", { name: "项目统计" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await user.click(open);
+  await user.keyboard("{ArrowLeft}{Enter}");
+  expect(open.querySelector("time")?.dateTime).toBe("2026-12-29");
+  expect(screen.getByRole("table", { name: "项目统计列表" }).textContent).not.toContain("Beta");
+});
+
 it("运行标记与达标状态并列，筛选和星标保留标记，空闲时列表与打开的详情同步移除", async () => {
   const user = userEvent.setup();
   const running = sessions.map(row => ({ ...row, running: true }));
-  const props = { today: sessions[0].day, onRefresh: () => {} };
-  const app = render(<Dashboard {...props} sessions={running} />);
+  const app = render(<Dashboard {...defaults} sessions={running} />);
   expect(screen.getByText("50%")).toBeTruthy();
   expect(screen.getAllByText("在运行")).toHaveLength(2);
   await user.click(screen.getByRole("button", { name: /^已达标/ }));
@@ -103,10 +168,10 @@ it("运行标记与达标状态并列，筛选和星标保留标记，空闲时�
   await user.click(screen.getByRole("button", { name: "查看会话：修正页眉" }));
   const detail = within(screen.getByRole("dialog"));
   expect(detail.getByText("在运行")).toBeTruthy();
-  app.rerender(<Dashboard {...props} sessions={sessions} />);
+  app.rerender(<Dashboard {...defaults} sessions={sessions} />);
   expect(screen.queryByText("在运行")).toBeNull();
   expect(detail.getByText("输入不足")).toBeTruthy();
-  app.rerender(<Dashboard {...props} sessions={[]} />);
+  app.rerender(<Dashboard {...defaults} sessions={[]} />);
   expect(screen.queryByText("在运行")).toBeNull();
 });
 
@@ -138,7 +203,7 @@ it("按项目筛选后达标率同步，按输入轮次排序包含后台回传"
 it("工具调用无法补齐 AI 轮次，列表、详情、项目与未达标筛选一致", async () => {
   const user = userEvent.setup();
   const item = { ...sessions[0], answers: 14, tools: 100, running: true };
-  render(<Dashboard today={item.day} sessions={[item]} onRefresh={() => {}} />);
+  render(<Dashboard {...defaults} sessions={[item]} />);
   expect(screen.getByText("输入轮次 ≥ 2 轮，AI 轮次 ≥ 15 轮")).toBeTruthy();
   await user.click(screen.getByRole("button", { name: /^未达标/ }));
   const row = within(screen.getByRole("row", { name: /导出报表/ }));
@@ -179,7 +244,7 @@ it("查看会话可以分别核对两项标准", async () => {
 it("输入轮次在统计和列表分别列出用户、Shell 和其他输入，详情再拆分 Shell", async () => {
   const user = userEvent.setup();
   const item = { ...sessions[0], users: 5, manual: 1, shell: 3, shellReturns: 2 };
-  render(<Dashboard today={item.day} sessions={[item]} onRefresh={() => {}} />);
+  render(<Dashboard {...defaults} sessions={[item]} />);
   expect(screen.getByRole("region", { name: "当前筛选统计" }).textContent)
     .toMatch(/输入轮次5轮.*用户轮次 1.*Shell 输出 3.*其他 1/);
   expect(screen.getByRole("row", { name: /导出报表/ }).textContent).toMatch(/用户 1.*Shell 3.*其他 1/);
@@ -190,7 +255,7 @@ it("输入轮次在统计和列表分别列出用户、Shell 和其他输入，�
 it("列表和详情可复制完整的长标题，不打开其他面板、不复制 ID", async () => {
   const user = userEvent.setup();
   const title = "标点 / 空格、".repeat(25) + "标题末尾";
-  render(<Dashboard today={sessions[0].day} sessions={[{ ...sessions[0], title }]} onRefresh={() => {}} />);
+  render(<Dashboard {...defaults} sessions={[{ ...sessions[0], title }]} />);
   await user.click(screen.getByRole("button", { name: `复制标题：${title}` }));
   expect(await navigator.clipboard.readText()).toBe(title);
   expect(screen.queryByRole("dialog")).toBeNull();
@@ -220,7 +285,7 @@ it("25 条一页，上下页码同步，按 ID 搜索从首页开始", async () 
   const data = Array.from({ length: 51 }, (_, i) => ({
     ...sessions[0], id: `ses_lookup_${i}`, title: `记录 ${i}`,
   }));
-  render(<Dashboard today="2026-12-30" sessions={data} onRefresh={() => {}} />);
+  render(<Dashboard {...defaults} sessions={data} />);
   screen.getByRole("region", { name: "会话明细" }).scrollIntoView = scroll;
   const visible = () => screen.getAllByRole("button", { name: /^查看会话：/ });
   expect(visible()).toHaveLength(25);
@@ -263,7 +328,7 @@ it("浏览器禁止写入本地存储时仍能使用本页星标", async () => {
 it("从项目统计查看搜索结果时，不重新引入被关键词排除的会话", async () => {
   const user = userEvent.setup();
   const other = { ...sessions[0], id: "other", title: "调整保存按钮" };
-  render(<Dashboard today="2026-12-30" sessions={[...sessions, other]} onRefresh={() => {}} />);
+  render(<Dashboard {...defaults} sessions={[...sessions, other]} />);
   await user.click(screen.getByRole("button", { name: "项目统计" }));
   await user.type(screen.getByRole("searchbox"), "报表");
   await user.click(screen.getByRole("button", { name: "查看 Alpha 的会话" }));
