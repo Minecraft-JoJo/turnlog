@@ -1,0 +1,40 @@
+# Turnlog 交接单 · 2026-12-30
+
+## 1. 当前要求
+
+当前任务、进度、验收和待处理问题统一在本文件维护。[README.md](README.md) 仅面向项目使用者，保留功能、安装、操作、统计规则和常见问题。历史设计参见 [Harness 统计](docs/superpowers/plans/2026-12-30-harness.md) 和 [有效会话与警告](docs/superpowers/plans/2026-12-30-session-alerts.md)。
+
+- 本机 OpenCode V2 SQLite 只读统计，允许使用本机 Turnlog 面板。终端、概览、项目、筛选、详情和 CSV 共用口径，原始历史与已导出文件保持不变。旧的登录和平台接入任务已取消，不接入外部 API、线上判定或外部摘要。
+- Windows 启动器已暂停。若用户后续明确恢复：希望轻量 EXE，复用已有运行时，交给默认浏览器查看，避免捆绑另一份浏览器。上次只留下 `tests/launcher.test.ts`，未交付启动器。
+- README 已按独立项目编写，包含两张使用虚构会话的实际界面截图。`TASK.md` 仅保留指向本文件的入口。
+
+## 2. 已完成改动
+
+- `server/check-local.mts`：在项目根目录执行 `npm run check:local` 即可检测本机，无需启动服务。只输出按天汇总的数字，读取失败返回非零退出码。
+- `server/local.ts`：用 `process.getBuiltinModule("node:worker_threads")` 取 Worker，避免 Next 16.5.3 开发热更新时工作线程包装器报 `__dirname is not defined`。请保留项目根目录下的 `server/reader.mjs`。本机 3176 已验证可读。
+- `server/reader.mjs`：只读 V2 SQLite，按 `seq` 查找用户发送后首个有效终答或工具步骤，跳过起始失败尝试，返回 `firstAt` 毫秒时间。拒绝 UNC 和 URI，保留热更新前旧缓存的重算保护。
+- `app/page.tsx` 在本机来源检查后直接读取摘要。`components/SessionApp.tsx` 负责前台刷新、保留同日最后一次成功结果及示例隔离。删除了原数据路由、演示登录和判定文件读入。
+- `lib/sessions.ts`、`components/`：ID 可见、可搜索，首发时间可排序、可导出。每页 25 条，上下分页联动。保留深浅主题、星标和搜索。
+- `lib/alerts.ts`、`components/SessionAlerts.tsx`、`components/SessionApp.tsx`：默认关闭；开启后监测两天全部有效会话，满 1、5、23 小时读库复核，Web Audio 提示音，合并红色警告，按「确定」逐档记忆。后台限速、休眠、声音权限均受浏览器限制，恢复只补最新一档。
+- `README.md`、`docs/images/turnlog-overview.png`、`docs/images/turnlog-alerts.png`：用内置虚构样本截取当前面板及警告，不使用真实数据库截图。`.gitignore` 排除本机缓存、SQLite 文件及 Turnlog 导出。
+
+## 3. 验证范围
+
+Node.js 24.18.0，OpenCode 2.6.7。独立只读查询核对有效会话与首发时间，未见差异。真实数据只核对汇总，无真实记录截图。按工作区规则由当前会话自审。
+
+- `npm run check:local`、类型检查、零警告 ESLint、生产构建通过。生产跟踪清单包含读库线程，不含数据库。
+- `npm test`：60 项统计与面板测试通过。遗留 `tests/launcher.test.ts` 的 3 项失败，缺少 `Turnlog.exe` 和 `launcher/service.cjs`。不要为使测试变绿删除这些用例。
+- 使用现有 3176 面板和 Edge 运行 6 项 `e2e/panel.spec.ts` 示例测试，全部通过。独立验证本机读库、定时刷新、合并警告、声音节点、Esc、确认、持久化、明暗模式和 320–1440px 布局。`e2e/reader.spec.ts` 已同步更新，未自动启动 3177 服务。
+- 安装命令已用 `npm ci --dry-run --offline --no-audit --no-fund --ignore-scripts` 校验清单和锁文件，保留工作中的 `node_modules`。
+- Git 仓库仅位于 `turnlog` 根目录，分支为 `main`，`origin` 指向 [Minecraft-JoJo/turnlog](https://github.com/Minecraft-JoJo/turnlog)。首次推送前已复核文档链接、两张 README 截图及忽略规则，并确认远端没有分支。可用 `git status -sb` 和 `git ls-remote origin refs/heads/main` 核对跟踪关系和远端提交。
+
+## 4. 后续
+
+本轮需求已完成。后续验证可用 `npm run check:local`、`npm test -- --exclude tests/launcher.test.ts`、`npm run typecheck`、`npm run lint -- --max-warnings=0` 和 `npm run build`。不要自动执行会启动站点的 Playwright 测试。
+
+## 5. 统计与隐私
+
+- 按本机今天和昨天、主会话最后更新时间归档。首条有效发送为统计和计时起点。未发消息、尚无有效 AI 步骤、全程报错均不纳入。输入消息 ≥ 2，且 AI 步骤 + 工具调用 ≥ 15 才达标。
+- `users` 是输入总条数，包含 `manual`、`shell` 和其他用户侧上下文。`synthetic` 中的持久模式提醒按系统消息排除。普通工具结果不计输入。`answers` 是 AI 步骤总数，包含 `finals` 终答和工具步骤。工具按完成或报错的 `call_id` 去重。`time_busy` 需与 `time_idle` 比较。
+- 数据库不含逐次请求的最终消息列表，结果仅为本机推算。不要把系统提醒、工具调用总次数或输出行数直接当作输入。
+- 不返回消息正文、工具输入输出和完整目录，不改动原库或已有导出。终端只显示汇总；本机面板及 CSV 含标题、项目和会话 ID，勿公开。

@@ -1,0 +1,58 @@
+import { createServer } from "node:http";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { once } from "node:events";
+import { expect, it, vi } from "vitest";
+
+const load = () => createRequire(import.meta.url)("../launcher/service.cjs");
+
+it("根目录有小型 Windows 图形启动器，不包含浏览器运行时", () => {
+  const exe = readFileSync("Turnlog.exe");
+  expect(exe.length).toBeLessThan(256 * 1024);
+  expect(exe.toString("ascii", 0, 2)).toBe("MZ");
+  const pe = exe.readUInt32LE(0x3c);
+  expect(exe.toString("ascii", pe, pe + 4)).toBe("PE\0\0");
+  expect(exe.readUInt16LE(pe + 24 + 68)).toBe(2); // IMAGE_SUBSYSTEM_WINDOWS_GUI
+});
+
+it("服务就绪后交给默认浏览器，重复打开复用同一地址，退出后释放端口", async () => {
+  const opened: string[] = [];
+  const handler = vi.fn();
+  const service = load().createService(handler, async (url: string) => { opened.push(url); }, 0);
+  expect(opened).toHaveLength(0);
+  await service.open();
+  expect(opened).toHaveLength(0);
+  try {
+    await service.start();
+    expect(opened[0]).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
+    await service.open();
+    expect(opened).toEqual([opened[0], opened[0]]);
+    expect(handler).not.toHaveBeenCalled();
+  } finally {
+    await service.close();
+  }
+  const reused = createServer();
+  try {
+    reused.listen(Number(new URL(opened[0]).port), "127.0.0.1");
+    await once(reused, "listening");
+  } finally {
+    reused.close();
+  }
+});
+
+it("端口被占用时不会打开无关页面，也不会终止占用者", async () => {
+  const existing = createServer();
+  existing.listen(0, "127.0.0.1");
+  await once(existing, "listening");
+  try {
+    const address = existing.address();
+    if (!address || typeof address === "string") throw new Error("Missing test port");
+    const open = vi.fn();
+    const service = load().createService(vi.fn(), open, address.port);
+    await expect(service.start()).rejects.toMatchObject({ code: "EADDRINUSE" });
+    expect(open).not.toHaveBeenCalled();
+    expect(existing.listening).toBe(true);
+  } finally {
+    existing.close();
+  }
+});

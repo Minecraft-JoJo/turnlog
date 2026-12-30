@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+import {
+  assess, dateKey, selectSessions, summarize, toCsv, type Session,
+} from "../lib/sessions";
+import { demoSessions } from "../lib/demo";
+
+const rows: Session[] = [
+  { id: "a", firstAt: new Date(2026,11,31,8,3,5).getTime(), day: "2026-12-31", time: "09:00", project: "LumiMD", title: "导出 PDF", users: 2, manual: 1, shell: 1, answers: 3, finals: 1, tools: 12 },
+  { id: "b", firstAt: new Date(2026,11,31,14).getTime(), day: "2026-12-31", time: "15:20", project: "LumiMD", title: "修正 PDF 页码", users: 1, manual: 1, shell: 0, answers: 3, finals: 1, tools: 24 },
+  { id: "c", firstAt: new Date(2026,11,31,9).getTime(), day: "2026-12-31", time: "10:10", project: "Turnlog", title: "PDF 预览", users: 5, manual: 2, shell: 2, answers: 4, finals: 2, tools: 10 },
+  { id: "d", firstAt: new Date(2027,0,1,15).getTime(), day: "2027-01-01", time: "16:00", project: "LumiMD", title: "导出 PDF", users: 4, manual: 3, shell: 0, answers: 7, finals: 3, tools: 18 },
+];
+
+describe("单会话初筛", () => {
+  it.each([
+    [2, 3, 12, "pass", 15],
+    [1, 3, 12, "user", 15],
+    [2, 5, 9, "ai", 14],
+    [1, 2, 3, "both", 5],
+    [2, 15, 0, "pass", 15],
+    [2, 0, 15, "pass", 15],
+    [0, 0, 0, "both", 0],
+  ] as const)("用户 %i，回答 %i，工具 %i → %s", (users, answers, tools, status, total) => {
+    expect(assess({ users, answers, tools })).toMatchObject({ status, total });
+  });
+
+  it("先逐条判断再汇总，避免不同会话互相补足", () => {
+    expect(summarize(rows.slice(0, 3))).toEqual({
+      count: 3, passed: 1, rate: 33, users: 8, manual: 4, shell: 3, other: 1, answers: 10, finals: 4, tools: 46,
+    });
+    expect(summarize([]).rate).toBeNull();
+  });
+});
+
+describe("本地日期和筛选", () => {
+  it("凌晨跨年，昨天仍是本地上一自然日", () => {
+    const now = new Date(2027, 0, 1, 0, 5);
+    expect(dateKey(now)).toBe("2027-01-01");
+    expect(dateKey(now, -1)).toBe("2026-12-31");
+    expect(dateKey(new Date(2024, 2, 1), -1)).toBe("2024-02-29");
+  });
+
+  it("跨日时旧的今天变成昨天，前天不再展示", () => {
+    const first = demoSessions("2026-12-31");
+    const next = demoSessions("2027-01-01");
+    expect([...new Set(next.map(row => row.day))].sort()).toEqual(["2026-12-31", "2027-01-01"]);
+    expect(next.filter(s => s.day === "2026-12-31")).toEqual(first.filter(s => s.day === "2026-12-31"));
+    expect(new Set(next.map(s => s.id)).size).toBe(next.length);
+  });
+
+  it("按日期、项目、状态、搜索词取交集，搜索忽略空格和大小写", () => {
+    expect(selectSessions(rows, {
+      day: "2026-12-31", project: "LumiMD", status: "failed", query: " pdf ",
+    })).toEqual([rows[1]]);
+    expect(selectSessions(rows, { day: "2026-12-31", query: "turnLOG" })).toEqual([rows[2]]);
+    expect(selectSessions(rows, { day: "2026-12-31", status: "pass" })).toEqual([rows[0]]);
+    expect(selectSessions(rows, { day: "2027-01-01", query: "不存在" })).toEqual([]);
+  });
+
+  it("按时间或 AI 合计排序，不改原数组", () => {
+    expect(selectSessions(rows, { day: "2026-12-31" }).map(s => s.id)).toEqual(["b", "c", "a"]);
+    expect(selectSessions(rows, {
+      day: "2026-12-31", sort: "total", direction: "asc",
+    }).map(s => s.id)).toEqual(["c", "a", "b"]);
+    expect(rows.map(s => s.id)).toEqual(["a", "b", "c", "d"]);
+  });
+});
+
+it("导出选定的会话，正确处理中文、引号、换行和表格公式前缀", () => {
+  const csv = toCsv([{ ...rows[0], project: "  =1+2", title: '修复 "a,b"\n换行' }]);
+  expect(csv.startsWith("\uFEFF")).toBe(true);
+  expect(csv).toContain(`"'  =1+2"`);
+  expect(csv).toContain('"修复 ""a,b""\n换行"');
+  expect(csv).toContain('"2","3","12","15","已达标"');
+  expect(csv).not.toContain("页码");
+});
+
+it("本机 CSV 保留会话 ID 和本地判定，示例不导出 ID", () => {
+  const local = toCsv([rows[0]], "local").split("\r\n");
+  expect(local[0]).toContain('"会话 ID"');
+  expect(local[0]).toContain('"首次发送时间"');
+  expect(local[1]).toContain('"2026-12-31 08:03:05"');
+  expect(local[0]).toContain('"输入消息","AI 步骤","工具调用","AI + 工具","达标状态","手动输入","Shell 输入","其他输入","终答"');
+  expect(local[1]).toContain('"已达标","1","1","0","1","a"');
+  expect(local[0]).not.toMatch(/平台|差异/);
+  expect(local[1]).toContain('"a"');
+  expect(local[1]).toContain('"2","3","12","15","已达标"');
+  expect(toCsv([rows[0]], "demo")).not.toContain('"会话 ID"');
+});

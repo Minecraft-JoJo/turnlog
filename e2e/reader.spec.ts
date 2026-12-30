@@ -1,0 +1,138 @@
+import { test, expect } from "@playwright/test";
+import { DatabaseSync } from "node:sqlite";
+import { mkdirSync, rmSync } from "node:fs";
+import { resolve } from "node:path";
+
+const file = resolve("test-results/sessions.db");
+test.beforeEach(() => {
+  mkdirSync("test-results", { recursive: true });
+  rmSync(file, { force: true });
+});
+
+function createFixture(firstAt = Date.now() - 300_000) {
+  const db = new DatabaseSync(file);
+  db.exec(`
+    CREATE TABLE session_v2(id TEXT, directory TEXT, title TEXT, parent_id TEXT, time_updated INTEGER, time_busy INTEGER, time_idle INTEGER);
+    CREATE TABLE session_message(id TEXT,session_id TEXT,seq INTEGER,type TEXT,data TEXT,time_created INTEGER);
+    CREATE TABLE session_part(message_id TEXT,session_id TEXT,type TEXT,data TEXT,call_id TEXT);
+    INSERT INTO session_v2 VALUES ('demo-live','/example/App','本地会话夹具',null,${Date.now()},null,null);
+    INSERT INTO session_message VALUES ('m1','demo-live',1,'user','{"text":"NEVER_EXPORT_CONTENT"}',${firstAt});
+    INSERT INTO session_message VALUES ('m2','demo-live',2,'synthetic','{"metadata":{"openai.persistent-reminder":{"clock":1}}}',${firstAt});
+    INSERT INTO session_message VALUES ('m3','demo-live',3,'assistant','{"finish":"tool-calls"}',${firstAt + 500});
+    INSERT INTO session_part VALUES ('m3','demo-live','text','{}',null);
+  `);
+  db.close();
+}
+
+test("只使用本机 SQLite 的计数，刷新后重新判断", async ({ page }) => {
+  createFixture();
+  await page.goto("/");
+  await expect(page.getByText("本地会话夹具")).toBeVisible();
+  expect(await page.content()).not.toContain("NEVER_EXPORT_CONTENT");
+  await expect(page.getByRole("button", { name: /登录|导入/ })).toHaveCount(0);
+  await expect(page.locator(".users strong")).toHaveText("1");
+  await expect(page.locator(".rate strong")).toHaveText("0%");
+  await expect(page.locator(".col-status .badge")).toHaveText("两项不足");
+  const db = new DatabaseSync(file);
+  db.exec(`
+    INSERT INTO session_message VALUES ('m4','demo-live',4,'synthetic','{"metadata":{"source":"shell","state":"completed"}}',${Date.now()});
+    WITH RECURSIVE calls(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM calls WHERE n < 14)
+    INSERT INTO session_part SELECT 'm3','demo-live','tool','{"state":{"status":"completed"}}',n FROM calls;
+  `);
+  db.close();
+  await page.getByRole("button", { name: "刷新数据" }).click();
+  await expect(page.locator(".rate strong")).toHaveText("100%");
+  await expect(page.locator(".col-status .badge")).toHaveText("已达标");
+  await expect(page.locator(".tools strong")).toHaveText("14");
+  await expect(page.locator(".users strong")).toHaveText("2");
+  await expect(page.locator(".answers strong")).toHaveText("1");
+  await expect(page.locator(".users .metric-note")).toContainText("手动 1 · Shell 1");
+});
+
+test("库缺失时明确提示，恢复后可在窄屏查看本地详情", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/");
+  await expect(page.getByRole("alert")).toContainText("无法读取本机会话");
+  await expect(page.locator(".metrics")).toHaveCount(0);
+  createFixture();
+  await page.getByRole("button", { name: "刷新数据" }).click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.getByRole("button", { name: "查看会话：本地会话夹具" }).click();
+  await expect(page.getByRole("dialog")).toContainText("会话 ID");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test("大量工具调用时数值与图表仍保持间距", async ({ page }) => {
+  createFixture();
+  const db = new DatabaseSync(file);
+  db.exec(`
+    INSERT INTO session_v2 VALUES ('large','/example/App','工具计数',null,${Date.now()},null,null);
+    INSERT INTO session_message VALUES ('large-user','large',1,'user','{}',${Date.now()-5000});
+    INSERT INTO session_message VALUES ('large-reply','large',2,'assistant','{"finish":"tool-calls"}',${Date.now()-1000});
+    WITH RECURSIVE calls(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM calls WHERE n < 23598)
+    INSERT INTO session_part SELECT 'large-reply','large','tool','{"state":{"status":"completed"}}',n FROM calls;
+  `);
+  db.close();
+  await page.goto("/");
+  await expect(page.locator(".tools strong")).toHaveText("23598");
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [1013, 801, 980, 1161, 1440, 375]) {
+    await page.setViewportSize({ width, height: 830 });
+    const gap = await page.locator(".tools").evaluate(el => {
+      const range = document.createRange();
+      range.selectNodeContents(el.querySelector(".metric-value")!);
+      return el.querySelector(".sparkline")!.getBoundingClientRect().left - range.getBoundingClientRect().right;
+    });
+    expect(gap, `${width}px`).toBeGreaterThan(5);
+  }
+});
+
+test("多条超时共用一个警告，Esc 不关闭，对同一档的确认跨刷新保留", async ({ page }) => {
+  const now = Date.now();
+  createFixture(now - 3_601_000);
+  const db = new DatabaseSync(file);
+  db.exec(`
+    INSERT INTO session_v2 VALUES ('other','/example/App','第二条会话',null,${now},null,null);
+    INSERT INTO session_message VALUES ('second-user','other',1,'user','{}',${now-18_001_000});
+    INSERT INTO session_message VALUES ('second-reply','other',2,'assistant','{"finish":"stop"}',${now-18_000_000});
+    INSERT INTO session_part VALUES ('second-reply','other','text','{}',null);
+  `);
+  db.close();
+  await page.goto("/");
+  await page.getByRole("switch", { name: "自动警告" }).click();
+  const panel = page.getByRole("alertdialog");
+  await expect(panel).toHaveCount(1);
+  await expect(panel.getByRole("listitem")).toHaveCount(2);
+  await expect(panel).toContainText("第 1 小时");
+  await expect(panel).toContainText("第 5 小时");
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeVisible();
+  await panel.getByRole("button", { name: "确定" }).click();
+  await page.reload();
+  await expect(page.getByRole("switch")).toBeChecked();
+  await expect(panel).toHaveCount(0);
+});
+
+test("手机列表每页 25 条，底部翻页后回到表头，顶部可返回", async ({ page }) => {
+  createFixture();
+  const db = new DatabaseSync(file);
+  for (let i = 1; i <= 28; i++) {
+    db.exec(`
+      INSERT INTO session_v2 VALUES ('sample-${i}','/example/App','测试会话 ${i}',null,${Date.now()},null,null);
+      INSERT INTO session_message VALUES ('input-${i}','sample-${i}',1,'user','{}',${Date.now()-5000});
+      INSERT INTO session_message VALUES ('reply-${i}','sample-${i}',2,'assistant','{"finish":"stop"}',${Date.now()});
+      INSERT INTO session_part VALUES ('reply-${i}','sample-${i}','text','{}',null);
+    `);
+  }
+  db.close();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/");
+  const titles = page.getByRole("button", { name: /^查看会话：/ });
+  await expect(titles).toHaveCount(25);
+  await page.getByRole("navigation", { name: "列表底部分页" }).getByRole("button", { name: "下一页" }).click();
+  await expect(titles).toHaveCount(4);
+  await expect(titles.first()).toBeInViewport();
+  await page.getByRole("navigation", { name: "列表顶部分页" }).getByRole("button", { name: "上一页" }).click();
+  await expect(titles).toHaveCount(25);
+  await expect(titles.first()).toBeInViewport();
+});

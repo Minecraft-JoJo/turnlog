@@ -1,0 +1,131 @@
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight } from "lucide-react";
+import { assess, formatFirstAt, limits, summarize, type Session, type SortKey } from "../lib/sessions";
+import { Project, StarButton, StateLabel } from "./SessionInfo";
+
+const columns = [
+  ["users", "输入消息"], ["answers", "AI 步骤"], ["tools", "工具调用"], ["total", "AI + 工具"],
+] as const;
+
+type TableProps = {
+  rows: Session[];
+  sort: SortKey;
+  direction: "asc" | "desc";
+  onSort: (column: SortKey) => void;
+  onOpen: (row: Session) => void;
+  stars: string[];
+  onStar: (id: string) => void;
+};
+
+export function SessionTable({ rows, sort, direction, onSort, onOpen, stars, onStar }: TableProps) {
+  function header(key: SortKey, title: string) {
+    const current = sort === key;
+    const Icon = !current ? ArrowUpDown : direction === "asc" ? ArrowUp : ArrowDown;
+    return (
+      <th key={key} scope="col" className={`col-${key}`}
+        aria-sort={current ? (direction === "asc" ? "ascending" : "descending") : undefined}>
+        <button onClick={() => onSort(key)} aria-label={`按${title}排序`}>{title}<Icon size={13} /></button>
+      </th>
+    );
+  }
+
+  return (
+    <table className="sessions" aria-label="会话列表">
+      <thead>
+        <tr>
+          <th scope="col" className="col-title">会话标题 / ID</th>
+          <th scope="col" className="col-project">所属项目</th>
+          {columns.map(([key, title]) => header(key, title))}
+          <th scope="col" className="col-status">达标状态</th>
+          {header("firstAt", "首次发送")}
+          {header("time", "更新时间")}
+          <th scope="col" className="col-action"><span className="sr-only">详情</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(row => {
+          const { total, status, missingUsers, missingTotal } = assess(row);
+          return (
+            <tr key={row.id} onClick={event => {
+              if ((event.target as Element).closest("button, code")) return;
+              event.currentTarget.querySelector<HTMLButtonElement>(".session-title")?.focus();
+              onOpen(row);
+            }}>
+              <td className="col-title">
+                <div className="row-title">
+                  <StarButton row={row} starred={stars.includes(row.id)} toggle={() => onStar(row.id)} />
+                  <div className="session-identity">
+                    <button className="session-title" title={row.title} aria-label={`查看会话：${row.title}`}
+                      onClick={() => onOpen(row)}>{row.title}</button>
+                    <code title="选中会话 ID">{row.id}</code>
+                  </div>
+                </div>
+              </td>
+              <td className="col-project"><Project name={row.project} /></td>
+              <td className={missingUsers ? "short" : ""}><span className="mobile-label">输入消息</span>{row.users}</td>
+              <td><span className="mobile-label">AI 步骤</span>{row.answers}</td>
+              <td><span className="mobile-label">工具调用</span>{row.tools}</td>
+              <td className="col-total">
+                <span className="mobile-label">AI + 工具</span>
+                <span className={`total ${missingTotal ? "short" : ""}`}>
+                  <b>{total}</b>
+                  <span className="track" title={`${total} / ${limits.total} 轮`}>
+                    <span style={{ width: `${Math.min(100, total / limits.total * 100)}%` }} />
+                  </span>
+                </span>
+              </td>
+              <td className="col-status"><StateLabel status={status} /></td>
+              <td className="col-firstAt">
+                <span className="mobile-label">首次发送</span>
+                <time dateTime={new Date(row.firstAt).toISOString()}>{formatFirstAt(row.firstAt)}</time>
+              </td>
+              <td className="col-time"><span className="mobile-label">更新</span><time dateTime={`${row.day}T${row.time}`}>{row.time}</time></td>
+              <td className="col-action"><ChevronRight size={16} /></td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+export function ProjectTable({ rows, onSelect }: {
+  rows: Session[]; onSelect: (name: string) => void;
+}) {
+  const groups = new Map<string, Session[]>();
+  rows.forEach(row => {
+    const existing = groups.get(row.project);
+    if (existing) existing.push(row);
+    else groups.set(row.project, [row]);
+  });
+  return (
+    <table className="projects" aria-label="项目统计列表">
+      <thead>
+        <tr>
+          <th scope="col">项目名称</th><th scope="col">会话数</th><th scope="col">已达标</th>
+          <th scope="col">本地达标率</th><th scope="col">输入消息</th><th scope="col">AI 步骤</th>
+          <th scope="col">工具调用</th><th scope="col"><span className="sr-only">会话</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {[...groups].map(([name, group]) => {
+          const stats = summarize(group);
+          const { rate } = stats;
+          return (
+            <tr key={name} onClick={() => onSelect(name)}>
+              <td>
+                <button aria-label={`查看 ${name} 的会话`}><Project name={name} /></button>
+              </td>
+              <td><span className="mobile-label">会话数</span>{stats.count}</td>
+              <td><span className="mobile-label">已达标</span>{stats.passed}</td>
+              <td><span className="mobile-label">达标率</span><b>{rate === null ? "—" : `${rate}%`}</b></td>
+              <td><span className="mobile-label">输入消息</span>{stats.users}</td>
+              <td><span className="mobile-label">AI 步骤</span>{stats.answers}</td>
+              <td><span className="mobile-label">工具调用</span>{stats.tools}</td>
+              <td className="project-link">查看会话 <ChevronRight size={15} /></td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}

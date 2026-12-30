@@ -1,0 +1,186 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { SessionApp } from "../components/SessionApp";
+import type { Session } from "../lib/sessions";
+
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+
+const hour = 3_600_000;
+const firstAt = new Date(2026, 11, 29, 23, 40).getTime();
+const row: Session = {
+  id: "ses_test", firstAt, day: "2026-12-29", time: "23:57", project: "App", title: "核对界面",
+  manual: 1, users: 1, shell: 0, answers: 2, finals: 1, tools: 3,
+};
+const passed = { ...row, id: "passed", title: "已完成", users: 2, manual: 2, tools: 13 };
+const today = "2026-12-30";
+function panel(...sessions: Session[]) {
+  return <SessionApp snapshot={{ today, sessions, updated: "00:40" }} />;
+}
+const toggle = () => fireEvent.click(screen.getByRole("switch", { name: "自动警告" }));
+const dialog = () => screen.getByRole("alertdialog");
+const confirm = () => fireEvent.click(within(dialog()).getByRole("button", { name: "确定" }));
+const flush = async () => { await act(async () => { await vi.advanceTimersByTimeAsync(0); }); };
+const beep = vi.fn();
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(firstAt + hour);
+  localStorage.clear();
+  beep.mockClear();
+  refresh.mockClear();
+  vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  vi.stubGlobal("AudioContext", class {
+    state = "running";
+    currentTime = 0;
+    destination = {};
+    resume = async () => {};
+    close = async () => {};
+    createGain() {
+      return { gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} };
+    }
+    createOscillator() {
+      return { frequency: { value: 0 }, connect() {}, start: beep, stop() {} };
+    }
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+it("默认关闭；跨日期和筛选合并到期项，忽略已达标项。必须确定，刷新后不再提示同一档", async () => {
+  const other = { ...row, firstAt: firstAt - 4 * hour, title: "另一项", id: "ses_other", users: 2 };
+  const app = render(panel(row, other, passed));
+  await flush();
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(beep).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "搜不到" } });
+  toggle();
+  await flush();
+  expect(screen.getAllByRole("alertdialog")).toHaveLength(1);
+  expect(dialog().textContent).toContain("ses_test");
+  expect(dialog().textContent).toContain("ses_other");
+  expect(dialog().textContent).toContain("2026-12-29 23:40:00");
+  expect(dialog().textContent).toContain("1 小时");
+  expect(dialog().textContent).toContain("5 小时");
+  expect(dialog().textContent).toContain("输入还差 1 条");
+  expect(dialog().textContent).toContain("AI + 工具还差 10 轮");
+  expect(dialog().textContent).not.toContain("已完成");
+  expect(beep).toHaveBeenCalledTimes(1);
+  expect(fireEvent(dialog(), new Event("cancel", { cancelable: true }))).toBe(false);
+  fireEvent.click(dialog());
+  expect(dialog().hasAttribute("open")).toBe(true);
+  app.rerender(panel(row, other, passed, { ...row, id: "added" }));
+  await flush();
+  expect(screen.getAllByRole("alertdialog")).toHaveLength(1);
+  expect(dialog().textContent).toContain("added");
+  app.rerender(panel({ ...passed, id: row.id, title: row.title }, other, { ...row, id: "added" }));
+  await flush();
+  expect(dialog().textContent).toContain("现已达标");
+  confirm();
+  const beeps = beep.mock.calls.length;
+  app.unmount();
+  render(panel(row, other));
+  await flush();
+  expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("true");
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(beep).toHaveBeenCalledTimes(beeps);
+  expect(JSON.stringify(localStorage)).not.toContain("核对界面");
+});
+
+it("警告未确认时跨日仍保留，确认后不会因重新打开或切换开关而重复", async () => {
+  const app = render(panel(row));
+  toggle();
+  await flush();
+  expect(dialog().textContent).toContain("ses_test");
+  app.rerender(<SessionApp snapshot={{ today: "2026-12-31", sessions: [], updated: "00:00" }} />);
+  await flush();
+  expect(dialog().textContent).toContain("ses_test");
+  confirm();
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  toggle();
+  toggle();
+  await flush();
+  expect(beep).toHaveBeenCalledOnce();
+});
+
+it("在第 1、5、23 小时分别到点，用最新快照判断，确认后不会无限重复", async () => {
+  vi.setSystemTime(firstAt + hour - 1000);
+  const app = render(panel(row));
+  toggle();
+  await flush();
+  for (const stage of [1, 5, 23]) {
+    vi.setSystemTime(firstAt + stage * hour - 1000);
+    app.rerender(panel(row));
+    await flush();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    refresh.mockClear();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(refresh).toHaveBeenCalledOnce();
+    app.rerender(panel(row));
+    await flush();
+    expect(dialog().textContent).toContain(`${stage} 小时`);
+    confirm();
+  }
+  vi.setSystemTime(firstAt + 25 * hour);
+  app.rerender(panel(row));
+  await flush();
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(beep).toHaveBeenCalledTimes(3);
+});
+
+it("后台也刷新，读库失败不使用旧数据发警告；休眠恢复只补最新一档，达标后停止", async () => {
+  vi.setSystemTime(firstAt + 0.5 * hour);
+  const app = render(panel(row));
+  toggle();
+  await flush();
+  vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  refresh.mockClear();
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+  expect(refresh).toHaveBeenCalledOnce();
+  vi.setSystemTime(firstAt + 6 * hour);
+  app.rerender(<SessionApp snapshot={{ today, sessions: null }} />);
+  await flush();
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  app.rerender(panel(row));
+  await flush();
+  expect(dialog().textContent).toContain("5 小时");
+  expect(dialog().textContent).not.toContain("1 小时");
+  confirm();
+  vi.setSystemTime(firstAt + 23 * hour);
+  app.rerender(panel({ ...passed, id: row.id }));
+  await flush();
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  toggle();
+  app.rerender(panel(row));
+  await flush();
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(beep).toHaveBeenCalledOnce();
+  refresh.mockClear();
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+  expect(refresh).not.toHaveBeenCalled();
+});
+
+it("声音或本地存储不可用仍能看到警告；示例不触发真实提醒", async () => {
+  vi.stubGlobal("AudioContext", undefined);
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("unavailable"); });
+  const app = render(panel(row));
+  toggle();
+  await flush();
+  expect(dialog().textContent).toMatch(/声音/);
+  confirm();
+  app.rerender(panel(row));
+  await flush();
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  app.rerender(<SessionApp snapshot="demo" />);
+  await flush();
+  expect(screen.queryByRole("switch")).toBeNull();
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+});
