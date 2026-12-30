@@ -89,7 +89,7 @@ export function SessionTable({ rows, sort, direction, onSort, onOpen, stars, onS
                   </span>
                 </span>
               </td>
-              <td className="col-status"><StateLabel status={status} /></td>
+              <td className="col-status"><StateLabel status={status} running={row.running} /></td>
               <td className="col-firstAt">
                 <span className="mobile-label">首次发送</span>
                 <time dateTime={new Date(row.firstAt).toISOString()}>{formatFirstAt(row.firstAt)}</time>

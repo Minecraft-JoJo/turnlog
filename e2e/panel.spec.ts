@@ -11,6 +11,7 @@ test("详情、规则和键盘焦点", async ({ page }) => {
   const open = page.getByRole("button", { name: /查看会话：修复 Markdown/ });
   await open.focus();
   await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog").getByText("在运行")).toBeVisible();
   await expect(page.getByRole("dialog")).toContainText("AI 轮次 8");
   await expect(page.getByRole("dialog")).toContainText("前台 1 次 · 后台回传 1 次");
   await page.keyboard.press("Escape");
@@ -126,7 +127,9 @@ test("窄屏、平板和桌面不产生横向溢出，可在移动端打开会�
     await page.setViewportSize({ width, height });
     await expect(page.getByRole("button", { name: /查看会话：修复 Markdown/ })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth), `${width}px`).toBeLessThanOrEqual(width);
-    expect(await page.locator("th button, .input-sources, .title-line").evaluateAll(nodes =>
+    await expect(page.getByRole("row", { name: /修复 Markdown/ }).getByText("在运行")).toBeVisible();
+    await expect(page.getByRole("row", { name: /会话统计面板设计/ }).getByText("在运行")).toBeVisible();
+    expect(await page.locator("th button, .input-sources, .title-line, .running-label").evaluateAll(nodes =>
       nodes.some(node => node.scrollWidth > node.clientWidth + 1)), `${width}px`).toBe(false);
   }
   await page.getByRole("button", { name: /查看会话：修复 Markdown/ }).click();

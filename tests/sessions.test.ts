@@ -5,10 +5,10 @@ import {
 import { demoSessions } from "../lib/demo";
 
 const rows: Session[] = [
-  { id: "a", firstAt: new Date(2026,11,31,8,3,5).getTime(), day: "2026-12-31", time: "09:00", project: "LumiMD", title: "导出 PDF", users: 2, manual: 1, shell: 1, shellReturns: 1, answers: 3, finals: 1, tools: 12 },
-  { id: "b", firstAt: new Date(2026,11,31,14).getTime(), day: "2026-12-31", time: "15:20", project: "LumiMD", title: "修正 PDF 页码", users: 1, manual: 1, shell: 0, shellReturns: 0, answers: 3, finals: 1, tools: 24 },
-  { id: "c", firstAt: new Date(2026,11,31,9).getTime(), day: "2026-12-31", time: "10:10", project: "Turnlog", title: "PDF 预览", users: 5, manual: 2, shell: 2, shellReturns: 1, answers: 4, finals: 2, tools: 10 },
-  { id: "d", firstAt: new Date(2027,0,1,15).getTime(), day: "2027-01-01", time: "16:00", project: "LumiMD", title: "导出 PDF", users: 4, manual: 3, shell: 0, shellReturns: 0, answers: 7, finals: 3, tools: 18 },
+  { id: "a", running: true, firstAt: new Date(2026,11,31,8,3,5).getTime(), day: "2026-12-31", time: "09:00", project: "LumiMD", title: "导出 PDF", users: 2, manual: 1, shell: 1, shellReturns: 1, answers: 3, finals: 1, tools: 12 },
+  { id: "b", running: true, firstAt: new Date(2026,11,31,14).getTime(), day: "2026-12-31", time: "15:20", project: "LumiMD", title: "修正 PDF 页码", users: 1, manual: 1, shell: 0, shellReturns: 0, answers: 3, finals: 1, tools: 24 },
+  { id: "c", running: false, firstAt: new Date(2026,11,31,9).getTime(), day: "2026-12-31", time: "10:10", project: "Turnlog", title: "PDF 预览", users: 5, manual: 2, shell: 2, shellReturns: 1, answers: 4, finals: 2, tools: 10 },
+  { id: "d", running: false, firstAt: new Date(2027,0,1,15).getTime(), day: "2027-01-01", time: "16:00", project: "LumiMD", title: "导出 PDF", users: 4, manual: 3, shell: 0, shellReturns: 0, answers: 7, finals: 3, tools: 18 },
 ];
 
 describe("单会话初筛", () => {

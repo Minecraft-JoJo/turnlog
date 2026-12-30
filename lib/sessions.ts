@@ -10,6 +10,7 @@ export interface HarnessCounts {
 
 export interface Session extends HarnessCounts {
   id: string;
+  running: boolean; // Execution state at the last read, independent of the thresholds.
   firstAt: number; // Epoch milliseconds of the first user request with a valid AI step.
   day: string; // Local YYYY-MM-DD of the most recent activity.
   time: string; // Local HH:mm, zero-padded for sorting.
@@ -75,6 +76,12 @@ export function dateKey(date: Date, offset = 0): string {
 export function formatFirstAt(firstAt: number) {
   const date = new Date(firstAt);
   return `${dateKey(date)} ${date.toTimeString().slice(0, 8)}`;
+}
+
+// Open dialogs can outlive the two-day window. Keep their details, but never
+// carry a running indicator forward after the session leaves the snapshot.
+export function dialogSession(row: Session, sessions: readonly Session[] | null): Session {
+  return sessions?.find(s => s.id === row.id) ?? { ...row, running: false };
 }
 
 export function selectSessions(rows: readonly Session[], selection: Selection): Session[] {

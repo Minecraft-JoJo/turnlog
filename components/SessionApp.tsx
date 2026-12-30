@@ -54,16 +54,16 @@ function LocalSessions({ snapshot }: { snapshot: Snapshot }) {
   function refresh() {
     if (!loading) startTransition(() => router.refresh());
   }
-  const alerts = useSessionAlerts(snapshot.sessions);
-  useAutoRefresh(refresh, alerts.enabled, snapshot.sessions);
-
   // Reset stale dashboard data across midnight, keeping the user's audio gesture and pending alerts.
   const [lastGood, setLastGood] = useState(snapshot);
   if (snapshot.today !== lastGood.today || (snapshot.sessions && snapshot !== lastGood)) setLastGood(snapshot);
   const data = snapshot.sessions || snapshot.today !== lastGood.today ? snapshot : lastGood;
+  const localError = snapshot.sessions === null;
+  const alerts = useSessionAlerts(data.sessions, localError);
+  useAutoRefresh(refresh, alerts.enabled, snapshot.sessions);
   return <><Dashboard key={`${data.today}:${data.sessions ? "ready" : "unavailable"}`}
     today={data.today} sessions={data.sessions ?? []} updated={data.updated}
-    alertControl={alerts.control} loading={loading} localError={snapshot.sessions === null} onRefresh={refresh} />
+    alertControl={alerts.control} loading={loading} localError={localError} onRefresh={refresh} />
     {alerts.panel}</>;
 }
 

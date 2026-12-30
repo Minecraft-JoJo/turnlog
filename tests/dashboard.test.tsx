@@ -7,9 +7,9 @@ import type { Session } from "../lib/sessions";
 
 const firstAt = new Date(2026, 11, 29, 22, 5, 7).getTime();
 const sessions: Session[] = [
-  { id: "cur", firstAt, day: "2026-12-30", time: "12:10", project: "Alpha", title: "导出报表", users: 2, manual: 1, shell: 1, shellReturns: 1, answers: 5, finals: 1, tools: 10 },
-  { id: "late", firstAt, day: "2026-12-30", time: "16:15", project: "Beta", title: "修正页眉", users: 1, manual: 1, shell: 0, shellReturns: 0, answers: 2, finals: 1, tools: 19 },
-  { id: "prev", firstAt: firstAt-36_000_000, day: "2026-12-29", time: "14:10", project: "Alpha", title: "清理样式", users: 3, manual: 1, shell: 1, shellReturns: 0, answers: 3, finals: 1, tools: 11 },
+  { id: "cur", running: false, firstAt, day: "2026-12-30", time: "12:10", project: "Alpha", title: "导出报表", users: 2, manual: 1, shell: 1, shellReturns: 1, answers: 5, finals: 1, tools: 10 },
+  { id: "late", running: false, firstAt, day: "2026-12-30", time: "16:15", project: "Beta", title: "修正页眉", users: 1, manual: 1, shell: 0, shellReturns: 0, answers: 2, finals: 1, tools: 19 },
+  { id: "prev", running: false, firstAt: firstAt-36_000_000, day: "2026-12-29", time: "14:10", project: "Alpha", title: "清理样式", users: 3, manual: 1, shell: 1, shellReturns: 0, answers: 3, finals: 1, tools: 11 },
 ];
 
 function setup() {
@@ -79,6 +79,34 @@ it("只显示选中那天的记录和统计", async () => {
   expect(screen.getByText("清理样式")).toBeTruthy();
   expect(screen.getByText("0%")).toBeTruthy();
   expect(screen.queryByText("导出报表")).toBeNull();
+});
+
+it("运行标记与达标状态并列，筛选和星标保留标记，空闲时列表与打开的详情同步移除", async () => {
+  const user = userEvent.setup();
+  const running = sessions.map(row => ({ ...row, running: true }));
+  const props = { today: sessions[0].day, onRefresh: () => {} };
+  const app = render(<Dashboard {...props} sessions={running} />);
+  expect(screen.getByText("50%")).toBeTruthy();
+  expect(screen.getAllByText("在运行")).toHaveLength(2);
+  await user.click(screen.getByRole("button", { name: /^已达标/ }));
+  const passed = within(screen.getByRole("row", { name: /导出报表/ }));
+  expect(passed.getByText("已达标")).toBeTruthy();
+  expect(passed.getByText("在运行")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: /^未达标/ }));
+  const failed = within(screen.getByRole("row", { name: /修正页眉/ }));
+  expect(failed.getByText("输入不足")).toBeTruthy();
+  expect(failed.getByText("在运行")).toBeTruthy();
+  await user.click(failed.getByRole("button", { name: "星标：修正页眉" }));
+  await user.click(screen.getByRole("button", { name: "星标会话" }));
+  expect(screen.getByText("在运行")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "查看会话：修正页眉" }));
+  const detail = within(screen.getByRole("dialog"));
+  expect(detail.getByText("在运行")).toBeTruthy();
+  app.rerender(<Dashboard {...props} sessions={sessions} />);
+  expect(screen.queryByText("在运行")).toBeNull();
+  expect(detail.getByText("输入不足")).toBeTruthy();
+  app.rerender(<Dashboard {...props} sessions={[]} />);
+  expect(screen.queryByText("在运行")).toBeNull();
 });
 
 it("先筛未达标再搜标题，空结果时可一键恢复", async () => {

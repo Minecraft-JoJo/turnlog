@@ -1,14 +1,14 @@
 import { dateKey, type Session } from "./sessions";
 
-type Example = [time: string, project: string, title: string, users: number, answers: number, tools: number];
+type Example = [time: string, project: string, title: string, users: number, answers: number, tools: number, running?: boolean];
 
 // Fictional summaries only. The samples alternate by calendar day so that
 // yesterday still matches what was displayed before midnight.
 const samples: Example[][] = [
   [
-    ["13:42", "LumiMD", "修复 Markdown 导出乱码问题", 5, 8, 24],
+    ["13:42", "LumiMD", "修复 Markdown 导出乱码问题", 5, 8, 24, true],
     ["13:18", "AI_teach", "优化课程详情页响应式布局", 3, 5, 16],
-    ["12:56", "Turnlog", "会话统计面板设计与实现", 1, 4, 18],
+    ["12:56", "Turnlog", "会话统计面板设计与实现", 1, 4, 18, true],
     ["12:34", "LumiMD", "添加代码块一键复制功能", 4, 6, 21],
     ["12:05", "AI_test", "补充登录模块单元测试", 2, 3, 8],
     ["11:41", "AI_teach", "重构课件目录树组件", 6, 9, 32],
@@ -20,8 +20,8 @@ const samples: Example[][] = [
     ["09:12", "Turnlog", "支持按项目筛选开发会话", 2, 3, 12],
   ],
   [
-    ["21:35", "AI_teach", "课程搜索支持拼音匹配", 4, 6, 24],
-    ["20:08", "AI_test", "处理边界日期的快照差异", 2, 4, 6],
+    ["21:35", "AI_teach", "课程搜索支持拼音匹配", 4, 6, 24, true],
+    ["20:08", "AI_test", "处理边界日期的快照差异", 2, 4, 6, true],
     ["18:25", "LumiMD", "实现多文件拖放导入", 3, 5, 18],
     ["17:40", "Turnlog", "完善空列表与错误提示", 1, 3, 17],
     ["16:21", "LumiMD", "修复自动保存状态冲突", 5, 7, 26],
@@ -37,11 +37,11 @@ export function demoSessions(today: string): Session[] {
   return [today, yesterday].flatMap(day => {
     const ordinal = (Date.parse(day) - Date.parse("2026-12-30")) / 86_400_000;
     return samples[Math.abs(ordinal) % samples.length].map(
-      ([time, project, title, users, answers, tools], index) => {
+      ([time, project, title, users, answers, tools, running = false], index) => {
         const shell = index === 0 ? 2 : users >= 2 && index % 2 === 0 ? 1 : 0;
         const other = users >= 3 && index % 4 === 1 ? 1 : 0;
         return {
-          id: `demo-${day}-${index}`, day, time, project, title,
+          id: `demo-${day}-${index}`, day, time, project, title, running,
           firstAt: new Date(`${day}T${time}:00`).getTime() - (12 + index * 3) * 60_000,
           users, manual: users - shell - other, shell, shellReturns: index % 4 === 0 ? Math.min(shell, 1) : 0,
           answers, finals: 1, tools,

@@ -165,6 +165,18 @@ tr:hover .session-title, tr:hover .col-action { color: var(--accent); }
 .badge.pass { color: var(--pass); background: var(--pass-bg); }
 .badge.both { color: var(--low); background: var(--low-bg); }
 .badge svg { stroke-width: 2.15; }
+.running-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.col-status .running-label { display: flex; justify-content: center; margin-top: 3px; }
 .col-time time { font-size: .815rem; }
 .list-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 24px; color: var(--muted); font-size: .81rem; border-bottom: 1px solid var(--line); }
 .list-footer { justify-content: space-between; min-height: 60px; padding: 12px 24px; border-top: 1px solid var(--line); color: var(--muted); font-size: .81rem; }

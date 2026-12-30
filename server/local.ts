@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { dateKey, type HarnessCounts, type Session } from "../lib/sessions.ts";
 
 type Cached = { totals: HarnessCounts & { firstAt: number }; stamp: string | null };
-type Entry = Pick<Session, "id" | "title" | "project"> & Cached & { updated: number };
+type Entry = Pick<Session, "id" | "title" | "project" | "running"> & Cached & { updated: number };
 
 let cache: { file: string; day: string; entries: Map<string, Cached> } | undefined;
 let pending: { file: string; day: string; request: Promise<Session[]> } | undefined;
@@ -46,9 +46,9 @@ export function readLocal(file = localDatabase(), now = new Date()): Promise<Ses
     worker.once("message", (entries: Entry[]) => {
       clearTimeout(timer);
       cache = { file, day, entries: new Map(entries.map(({ id, totals, stamp }) => [id, { totals, stamp }])) };
-      resolve(entries.map(({ id, project, title, updated, totals }) => {
+      resolve(entries.map(({ id, project, title, running, updated, totals }) => {
         const date = new Date(updated);
-        return { id, project, title, day: dateKey(date), time: date.toTimeString().slice(0, 5), ...totals };
+        return { id, project, title, running, day: dateKey(date), time: date.toTimeString().slice(0, 5), ...totals };
       }));
     });
   }).finally(() => { if (pending?.request === request) pending = undefined; });

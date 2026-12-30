@@ -8,6 +8,7 @@
 - Windows 启动器已暂停。若用户后续明确恢复：希望轻量 EXE，复用已有运行时，交给默认浏览器查看，避免捆绑另一份浏览器。上次只留下 `tests/launcher.test.ts`，未交付启动器。
 - README 已按独立项目编写，包含两张使用虚构会话的实际界面截图。`TASK.md` 仅保留指向本文件的入口。
 - 本轮已确认：没有偏好时用深色、开启本机自动警告。保留用户已选的浅色或关闭警告设置。功能验证通过后合并到 `main` 并推送。
+- 面板中所有仍在执行或思考的有效主会话，均在原达标结果旁显示「在运行」。保留原统计范围、筛选、警告策略和 CSV 格式。
 
 ## 2. 已完成改动
 
@@ -19,20 +20,25 @@
 - `components/CopyTitle.tsx`：列表、详情和警告可复制完整标题。失败时选中标题提示手动复制。`app/motion.css`、`components/Dashboard.tsx`、`components/useDialog.ts`：局部过渡、每页 25 条、翻页滚动、原生弹窗焦点恢复和减少动态效果。
 - `lib/alerts.ts`、`components/SessionAlerts.tsx`、`components/SessionApp.tsx`：本机默认开启，只有保存的 `off` 会关闭；监测两天全部有效会话，满 1、5、23 小时读库复核，Web Audio 提示音，合并红色警告，按「确定」逐档记忆。后台限速、休眠、声音权限均受浏览器限制，恢复只补最新一档。
 - `README.md`、`docs/images/turnlog-overview.png`、`docs/images/turnlog-alerts.png`：用内置虚构样本截取当前面板及警告，不使用真实数据库截图。`.gitignore` 排除本机缓存、SQLite 文件及 Turnlog 导出。
+- `server/reader.mjs`、`server/local.ts`、`lib/sessions.ts`：将每次读取时的忙闲判断作为 `running` 布尔值传递给面板，不缓存运行状态，不暴露原始忙闲时间。`lib/demo.ts` 包含运行中的已达标和未达标示例。
+- `components/SessionInfo.tsx`、`Tables.tsx`、`SessionAlerts.tsx`、`Dashboard.tsx`、`SessionApp.tsx` 和 `app/tables.css`：概览、星标、详情和警告显示「在运行」，与原达标状态独立。同日读取失败时警告和列表共用最后成功的快照，不触发新警告。会话离开统计范围后，仍打开的弹窗不再沿用旧运行标记。
 
 ## 3. 验证范围
 
 Node.js 24.18.0，OpenCode 2.6.7。独立只读查询核对有效会话与首发时间，未见差异。真实数据只核对汇总，无真实记录截图。按工作区规则由当前会话自审。
 
 - `npm run check:local`、类型检查、零警告 ESLint、生产构建通过。生产跟踪清单包含读库线程，不含数据库。
-- `npm test`：66 项统计与面板测试通过。遗留 `tests/launcher.test.ts` 的 3 项失败，缺少 `Turnlog.exe` 和 `launcher/service.cjs`。不要为使测试变绿删除这些用例。
+- `npm test`：69 项统计与面板测试通过。遗留 `tests/launcher.test.ts` 的 3 项失败，缺少 `Turnlog.exe` 和 `launcher/service.cjs`。不要为使测试变绿删除这些用例。
+- 运行标记已核对首次无空闲时间、忙闲切换、时间相等、筛选、详情和未确认警告更新。本机临时比对 OpenCode 活动状态及面板各分页，未见差异；应用仍仅读取 SQLite。
 - 复用 3176 和 Edge 运行 `e2e/panel.spec.ts` 9 项示例测试，全部通过。另用虚构快照验证自动警告、标题复制、Esc、确认、刷新保留偏好、51 条分页和 320–1440px 布局。已复核普通与减少动态效果模式、弹窗出入及键盘操作。`e2e/reader.spec.ts` 已同步更新，本轮未运行会自动启动 3177 服务的配置。
 - 安装命令已用 `npm ci --dry-run --offline --no-audit --no-fund --ignore-scripts` 校验清单和锁文件，保留工作中的 `node_modules`。
 - Git 仓库仅位于 `turnlog` 根目录，默认分支为 `main`，`origin` 指向 [Minecraft-JoJo/turnlog](https://github.com/Minecraft-JoJo/turnlog)。可用 `git status -sb` 和 `git ls-remote origin refs/heads/main` 核对跟踪关系和远端提交。认证交给本机 Git，禁止查看密钥或凭据。
 
 ## 4. 后续
 
-本轮需求已完成。后续验证可用 `npm run check:local`、`npm test -- --exclude tests/launcher.test.ts`、`npm run typecheck`、`npm run lint -- --max-warnings=0` 和 `npm run build`。不要自动执行会启动站点的 Playwright 测试。
+面板运行标记已完成。跨会话复查涉及手动开启的分工会话，按工作区规则未自动续发或排队，已将核对时空闲的候选项与可复制原句留在本机忽略目录 `cache/`。清单仅代表生成时状态，使用前须再确认空闲；不要提交或公开。
+
+后续验证可用 `npm run check:local`、`npm test -- --exclude tests/launcher.test.ts`、`npm run typecheck`、`npm run lint -- --max-warnings=0` 和 `npm run build`。不要自动执行会启动站点的 Playwright 测试。
 
 ## 5. 统计与隐私
 

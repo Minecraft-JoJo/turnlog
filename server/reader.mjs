@@ -81,7 +81,7 @@ try {
     entries.push({
       id: s.id, title: s.title?.trim() || "未命名会话",
       project: win32.basename(s.directory || "") || "未命名项目",
-      updated: s.time_updated, totals, stamp: busy ? null : stamp,
+      updated: s.time_updated, running: busy, totals, stamp: busy ? null : stamp,
     });
   }
   db.exec("COMMIT");

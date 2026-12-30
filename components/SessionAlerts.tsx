@@ -1,8 +1,9 @@
 import { Bell, TriangleAlert, VolumeX } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { dueAlerts, type Alert, type Confirmations } from "../lib/alerts";
-import { assess, formatFirstAt, type Session } from "../lib/sessions";
+import { assess, dialogSession, formatFirstAt, type Session } from "../lib/sessions";
 import { CopyTitle } from "./CopyTitle";
+import { RunningLabel } from "./SessionInfo";
 import { useDialog } from "./useDialog";
 
 const enabledKey = "turnlog:local:alerts:enabled";
@@ -61,7 +62,7 @@ function WarningPanel({ alerts: current, muted, onConfirm }: {
                 <span className="title-line"><strong>{row.title}</strong><CopyTitle title={row.title} /></span>
                 <b>第 {stage} 小时</b>
               </div>
-              <p>{row.project} · 首次发送 {formatFirstAt(row.firstAt)}</p>
+              <p>{row.running && <><RunningLabel /> · </>}{row.project} · 首次发送 {formatFirstAt(row.firstAt)}</p>
               <code>{row.id}</code>
               <p className="warning-gap">{!missingUsers && !missingTotal ? "现已达标" : [
                 missingUsers && `输入轮次还差 ${missingUsers} 轮`,
@@ -79,7 +80,9 @@ function WarningPanel({ alerts: current, muted, onConfirm }: {
   );
 }
 
-export function useSessionAlerts(sessions: Session[] | null) {
+export function useSessionAlerts(displayed: Session[] | null, localError: boolean) {
+  // A retained snapshot may update an open warning, but cannot raise a new one.
+  const sessions = localError ? null : displayed;
   const [enabled, setEnabled] = useState(() => read(enabledKey) !== "off");
   const [pending, setPending] = useState<Alert[]>([]);
   const [muted, setMuted] = useState(false);
@@ -166,8 +169,6 @@ export function useSessionAlerts(sessions: Session[] | null) {
     </button>
   );
   // Keep the warning open until confirmation, but show any progress made since it opened.
-  const alerts = pending.map(({ row, stage }) => ({
-    row: sessions?.find(s => s.id === row.id) ?? row, stage,
-  }));
+  const alerts = pending.map(({ row, stage }) => ({ row: dialogSession(row, displayed), stage }));
   return { enabled, control, panel: <WarningPanel alerts={alerts} muted={muted} onConfirm={confirm} /> };
 }

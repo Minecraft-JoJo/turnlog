@@ -1,5 +1,5 @@
 import {
-  BookOpen, Boxes, Check, CircleAlert, CircleCheck, FlaskConical, Folder,
+  Activity, BookOpen, Boxes, Check, CircleAlert, CircleCheck, FlaskConical, Folder,
   GraduationCap, Info, Star, X,
 } from "lucide-react";
 import { assess, formatFirstAt, limits, otherInputs, statusLabels, type Session, type Status } from "../lib/sessions";
@@ -23,9 +23,18 @@ export function Project({ name }: { name: string }) {
   );
 }
 
-export function StateLabel({ status }: { status: Status }) {
+export function RunningLabel() {
+  return <span className="running-label"><Activity size={14} aria-hidden />在运行</span>;
+}
+
+export function StateLabel({ status, running }: { status: Status; running: boolean }) {
   const Icon = status === "pass" ? CircleCheck : CircleAlert;
-  return <span className={`badge ${status}`}><Icon size={14} />{statusLabels[status]}</span>;
+  return (
+    <>
+      <span className={`badge ${status}`}><Icon size={14} />{statusLabels[status]}</span>
+      {running && <RunningLabel />}
+    </>
+  );
 }
 
 export function StarButton({ row, starred, toggle }: {
@@ -59,7 +68,7 @@ function Details({ row }: { row: Session }) {
     <>
       <div className="detail-title">
         <div className="title-line"><h2 id="dialog-title">{row.title}</h2><CopyTitle title={row.title} /></div>
-        <StateLabel status={status} />
+        <StateLabel status={status} running={row.running} />
       </div>
       <div className="detail-meta"><Project name={row.project} /><span>更新 {row.day} {row.time}</span></div>
       <p>首次发送 <time dateTime={new Date(row.firstAt).toISOString()}>{formatFirstAt(row.firstAt)}</time></p>
@@ -96,6 +105,7 @@ function Rules() {
       <h3>日期与范围</h3>
       <p>只统计用户发送消息后有有效 AI 回复的主会话。正常文字回答或有效工具步骤都算。开头报错后重新提交，从首个获得有效回复的请求开始计数和计时。</p>
       <p>按最后更新时间归到本地的今天或昨天。顶部统计和导出跟随当前筛选，折线从左到右显示最近 12 个会话的数值。</p>
+      <p>「在运行」表示上次刷新时会话仍在执行或思考。达标状态按当时的轮次单独计算。</p>
       <h3>自动警告</h3>
       <p>本机面板默认开启，可在顶部关闭。请保持页面打开。首次有效发送满 1、5、23 小时时，检查今天和昨天所有未达标会话，包含筛选外的会话。多项合并提醒，点「确定」确认当前档。浏览器休眠后只补最近一档。声音受浏览器播放权限限制。</p>
     </div>

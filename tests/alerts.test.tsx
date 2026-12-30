@@ -11,7 +11,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 const hour = 3_600_000;
 const firstAt = new Date(2026, 11, 29, 23, 40).getTime();
 const row: Session = {
-  id: "ses_test", firstAt, day: "2026-12-29", time: "23:57", project: "App", title: "核对界面",
+  id: "ses_test", running: false, firstAt, day: "2026-12-29", time: "23:57", project: "App", title: "核对界面",
   manual: 1, users: 1, shell: 0, shellReturns: 0, answers: 2, finals: 1, tools: 3,
 };
 const passed = { ...row, id: "passed", title: "已完成", users: 2, manual: 2, tools: 13 };
@@ -71,6 +71,35 @@ it("默认开启，手动关闭后刷新仍关闭，重新开启立即核对到�
   expect(dialog().textContent).toContain("核对界面");
 });
 
+it("已打开的未达标警告随快照更新运行标记，保留差额且不重复响铃", async () => {
+  const app = render(panel(row));
+  await flush();
+  expect(within(dialog()).queryByText("在运行")).toBeNull();
+  app.rerender(panel({ ...row, running: true }));
+  await flush();
+  expect(within(dialog()).getByText("在运行")).toBeTruthy();
+  expect(dialog().textContent).toContain("输入轮次还差 1 轮");
+  app.rerender(panel(row));
+  await flush();
+  expect(within(dialog()).queryByText("在运行")).toBeNull();
+  expect(beep).toHaveBeenCalledOnce();
+});
+
+it("读取失败时警告与面板都沿用最后成功的运行状态，跨日离开统计范围后不再标记", async () => {
+  const app = render(panel(row));
+  await flush();
+  app.rerender(panel({ ...row, running: true }));
+  await flush();
+  app.rerender(<SessionApp snapshot={{ today, sessions: null }} />);
+  await flush();
+  expect(within(dialog()).getByText("在运行")).toBeTruthy();
+  app.rerender(<SessionApp snapshot={{ today: "2026-12-31", sessions: [], updated: "00:00" }} />);
+  await flush();
+  expect(within(dialog()).queryByText("在运行")).toBeNull();
+  expect(dialog().textContent).toContain(row.title);
+  expect(beep).toHaveBeenCalledOnce();
+});
+
 it("警告中复制标题不确认警告，也不修改确认记录", async () => {
   userEvent.setup();
   localStorage.setItem("turnlog:local:alerts:enabled", "on");
@@ -122,12 +151,13 @@ it("默认自动检查；跨日期和筛选合并到期项，忽略已达标项�
 });
 
 it("警告未确认时跨日仍保留，确认后不会因重新打开或切换开关而重复", async () => {
-  const app = render(panel(row));
+  const app = render(panel({ ...row, running: true }));
   await flush();
   expect(dialog().textContent).toContain("ses_test");
   app.rerender(<SessionApp snapshot={{ today: "2026-12-31", sessions: [], updated: "00:00" }} />);
   await flush();
   expect(dialog().textContent).toContain("ses_test");
+  expect(within(dialog()).queryByText("在运行")).toBeNull();
   confirm();
   expect(screen.queryByRole("alertdialog")).toBeNull();
   toggle();

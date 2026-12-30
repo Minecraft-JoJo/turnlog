@@ -7,7 +7,7 @@ import {
   SearchX, Star, Sun, X,
 } from "lucide-react";
 import { addTransitionType, startTransition, useEffect, useLayoutEffect, useRef, useState, ViewTransition } from "react";
-import { dateKey, limits, selectSessions, summarize, toCsv, type Filter, type Session, type SortKey } from "../lib/sessions";
+import { dateKey, dialogSession, limits, selectSessions, summarize, toCsv, type Filter, type Session, type SortKey } from "../lib/sessions";
 import { Metrics } from "./Metrics";
 import { InfoDialog } from "./SessionInfo";
 import { ProjectTable, SessionTable } from "./Tables";
@@ -370,7 +370,7 @@ export function Dashboard({
           {updated && <span>每分钟刷新 · 最近刷新 {updated}</span>}
         </footer>
       </main>
-      <InfoDialog demo={demo} content={dialog && dialog !== "rules" ? sessions.find(s => s.id === dialog.id) ?? dialog : dialog}
+      <InfoDialog demo={demo} content={dialog && dialog !== "rules" ? dialogSession(dialog, sessions) : dialog}
         onClose={() => setDialog(null)} />
       <div className={refreshed ? "toast" : "sr-only"} role="status">{refreshed ? "已刷新示例数据" : loading ? "正在读取本机会话" : ""}</div>
     </div>

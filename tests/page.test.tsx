@@ -27,13 +27,13 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-it("页面直接从隔离的本机库读取摘要，只传递日期、时间和会话计数", async () => {
+it("首次运行尚无空闲时间，页面摘要仅增加运行标记，不传递忙闲时间戳和正文", async () => {
   const db = new DatabaseSync(local.localDatabase());
   db.exec(`
     CREATE TABLE session_v2(id TEXT, directory TEXT, title TEXT, parent_id TEXT, time_updated INTEGER, time_busy INTEGER, time_idle INTEGER);
     CREATE TABLE session_message(id TEXT,session_id TEXT,seq INTEGER,type TEXT,data TEXT,time_created INTEGER);
     CREATE TABLE session_part(message_id TEXT,session_id TEXT,type TEXT,data TEXT,call_id TEXT);
-    INSERT INTO session_v2 VALUES ('example','/private/App','本地会话',null,${Date.now()},null,null);
+    INSERT INTO session_v2 VALUES ('example','/private/App','本地会话',null,${Date.now()},${Date.now()-1500},null);
     INSERT INTO session_message VALUES ('one','example',1,'user','{"text":"NEVER_EXPORT_CONTENT"}',${Date.now()-2000}),
       ('reply','example',2,'assistant','{"finish":"stop"}',${Date.now()});
     INSERT INTO session_part VALUES ('reply','example','text','{"text":"PRIVATE"}',null);
@@ -42,7 +42,7 @@ it("页面直接从隔离的本机库读取摘要，只传递日期、时间和�
   const page = await renderPage();
   expect(page.props.snapshot).toEqual({
     today: "2026-12-30", updated: "14:05",
-    sessions: [{ id: "example", project: "App", title: "本地会话", users: 1, manual: 1, shell: 0, shellReturns: 0,
+    sessions: [{ id: "example", project: "App", title: "本地会话", running: true, users: 1, manual: 1, shell: 0, shellReturns: 0,
       answers: 1, finals: 1, tools: 0, day: "2026-12-30", time: "14:05", firstAt: Date.now()-2000 }],
   });
 });

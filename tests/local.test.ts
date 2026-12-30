@@ -69,7 +69,7 @@ function fixture() {
 it("只返回两天主会话，排除时钟提醒；并行工具各算一次，同一条 AI 消息只算一步", async () => {
   const rows = await readLocal(fixture(), now);
   expect(rows).toEqual([
-    { id: "cur", day: "2026-12-30", time: "10:05", firstAt, project: "App", title: "当天",
+    { id: "cur", day: "2026-12-30", time: "10:05", firstAt, project: "App", title: "当天", running: false,
       users: 1, manual: 1, shell: 0, shellReturns: 0, answers: 2, finals: 1, tools: 2 },
   ]);
 });
@@ -191,14 +191,21 @@ it("同一会话收到真实提交后重新汇总，数据库缺失时不会创�
   expect(existsSync(file + ".missing")).toBe(false);
 });
 
-it("会话从空闲进入忙碌后，即使没有新消息也重新识别完成的工具", async () => {
+it("没有新消息时也能从空闲切到在运行，识别完成的工具，再回到空闲", async () => {
   const file = fixture();
-  expect((await readLocal(file, now))[0].tools).toBe(2);
+  expect((await readLocal(file, now))[0]).toMatchObject({ running: false, tools: 2 });
   const db = new DatabaseSync(file);
-  db.exec(`UPDATE session_v2 SET time_busy=3 WHERE id='cur';
-    UPDATE session_part SET data='{"state":{"status":"completed"}}' WHERE call_id='c'`);
-  db.close();
-  expect((await readLocal(file, now))[0].tools).toBe(3);
+  try {
+    db.exec(`UPDATE session_v2 SET time_busy=3 WHERE id='cur';
+      UPDATE session_part SET data='{"state":{"status":"completed"}}' WHERE call_id='c'`);
+    expect((await readLocal(file, now))[0]).toMatchObject({ running: true, tools: 3 });
+    db.exec(`UPDATE session_v2 SET time_idle=3 WHERE id='cur'`);
+    expect((await readLocal(file, now))[0]).toMatchObject({ running: false, tools: 3 });
+    db.exec(`UPDATE session_v2 SET time_busy=NULL, time_idle=NULL WHERE id='cur'`);
+    expect((await readLocal(file, now))[0].running).toBe(false);
+  } finally {
+    db.close();
+  }
 });
 
 function checkLocal(file: string) {
