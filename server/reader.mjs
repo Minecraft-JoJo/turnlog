@@ -24,7 +24,7 @@ try {
         WHEN 'user' THEN 'manual'
         WHEN 'synthetic' THEN CASE
           WHEN json_type(m.data, '$.metadata."openai.persistent-reminder"') IS NOT NULL THEN NULL
-          WHEN json_extract(m.data, '$.metadata.source') = 'shell' THEN 'shell'
+          WHEN json_extract(m.data, '$.metadata.source') = 'shell' THEN 'shell-return'
           ELSE 'context' END
         WHEN 'shell' THEN CASE WHEN json_type(m.data, '$.metadata.background') IS NOT 'true' THEN 'shell' END
         WHEN 'skill' THEN 'context'
@@ -56,9 +56,10 @@ try {
     )
     SELECT
       (SELECT time_created FROM first_request) AS firstAt,
-      count(*) FILTER (WHERE kind IN ('manual', 'shell', 'context')) AS users,
+      count(*) FILTER (WHERE kind IN ('manual', 'shell', 'shell-return', 'context')) AS users,
       count(*) FILTER (WHERE kind = 'manual') AS manual,
-      count(*) FILTER (WHERE kind = 'shell') AS shell,
+      count(*) FILTER (WHERE kind IN ('shell', 'shell-return')) AS shell,
+      count(*) FILTER (WHERE kind = 'shell-return') AS shellReturns,
       count(*) FILTER (WHERE kind IN ('step', 'final')) AS answers,
       count(*) FILTER (WHERE kind = 'final') AS finals,
       (SELECT count(DISTINCT p.call_id) FROM session_part p JOIN session_message m ON m.id = p.message_id
@@ -74,7 +75,7 @@ try {
     const busy = s.time_busy != null && (s.time_idle == null || s.time_busy > s.time_idle);
     const stamp = `${s.time_updated}:${s.time_idle}:${s.seq}`;
     const cached = previous.get(s.id);
-    const totals = !busy && cached?.stamp === stamp && cached.totals.firstAt != null
+    const totals = !busy && cached?.stamp === stamp && cached.totals.firstAt != null && cached.totals.shellReturns != null
       ? cached.totals : count.get(s.id, s.id);
     if (totals.firstAt == null || !totals.answers) continue;
     entries.push({

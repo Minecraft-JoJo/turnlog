@@ -2,6 +2,7 @@ export interface HarnessCounts {
   users: number; // All user-role inputs, including manual and Shell messages.
   manual: number;
   shell: number;
+  shellReturns: number; // Subset of shell: background results delivered as synthetic inputs.
   answers: number; // Completed assistant steps, including final answers.
   finals: number;
   tools: number;
@@ -48,19 +49,20 @@ export function otherInputs(row: Pick<HarnessCounts, "users" | "manual" | "shell
 
 export function summarize(rows: readonly Session[]) {
   const count = rows.length;
-  let passed = 0, users = 0, manual = 0, shell = 0, answers = 0, finals = 0, tools = 0;
+  let passed = 0, users = 0, manual = 0, shell = 0, shellReturns = 0, answers = 0, finals = 0, tools = 0;
   for (const row of rows) {
     if (assess(row).status === "pass") passed++;
     users += row.users;
     manual += row.manual;
     shell += row.shell;
+    shellReturns += row.shellReturns;
     answers += row.answers;
     finals += row.finals;
     tools += row.tools;
   }
   return {
     count, passed, rate: count ? Math.round(passed * 100 / count) : null,
-    users, manual, shell, other: otherInputs({ users, manual, shell }), answers, finals, tools,
+    users, manual, shell, shellReturns, other: otherInputs({ users, manual, shell }), answers, finals, tools,
   };
 }
 
@@ -98,16 +100,16 @@ function csvCell(value: string | number) {
 }
 
 export function toCsv(rows: readonly Session[], source: "local" | "demo" = "local") {
-  const headers = ["日期", "更新时间", "项目", "会话标题", "输入消息", "AI 步骤", "工具调用", "AI + 工具", "达标状态",
-    "手动输入", "Shell 输入", "其他输入", "终答"];
+  const headers = ["日期", "更新时间", "项目", "会话标题", "输入轮次", "AI 轮次", "工具调用", "AI + 工具", "达标状态",
+    "用户轮次", "Shell 输出次数", "其他输入", "终答"];
   if (source === "local") headers.push("会话 ID");
-  headers.push("首次发送时间");
+  headers.push("首次发送时间", "前台 Shell 消息", "后台 Shell 回传");
   const values = rows.map(s => {
     const { total, status } = assess(s);
     const line = [s.day, s.time, s.project, s.title, s.users, s.answers, s.tools, total, statusLabels[status],
       s.manual, s.shell, otherInputs(s), s.finals];
     if (source === "local") line.push(s.id);
-    line.push(formatFirstAt(s.firstAt));
+    line.push(formatFirstAt(s.firstAt), s.shell - s.shellReturns, s.shellReturns);
     return line;
   });
   return "\uFEFF" + [headers, ...values].map(line => line.map(csvCell).join(",")).join("\r\n");

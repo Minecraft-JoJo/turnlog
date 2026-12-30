@@ -2,6 +2,7 @@ import { Bell, TriangleAlert, VolumeX } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { dueAlerts, type Alert, type Confirmations } from "../lib/alerts";
 import { assess, formatFirstAt, type Session } from "../lib/sessions";
+import { CopyTitle } from "./CopyTitle";
 
 const enabledKey = "turnlog:local:alerts:enabled";
 const confirmedKey = "turnlog:local:alerts:confirmed";
@@ -59,11 +60,14 @@ function WarningPanel({ alerts, muted, onConfirm }: {
           const { missingUsers, missingTotal } = assess(row);
           return (
             <li key={row.id}>
-              <div><strong>{row.title}</strong><b>第 {stage} 小时</b></div>
+              <div>
+                <span className="title-line"><strong>{row.title}</strong><CopyTitle title={row.title} /></span>
+                <b>第 {stage} 小时</b>
+              </div>
               <p>{row.project} · 首次发送 {formatFirstAt(row.firstAt)}</p>
               <code>{row.id}</code>
               <p className="warning-gap">{!missingUsers && !missingTotal ? "现已达标" : [
-                missingUsers && `输入还差 ${missingUsers} 条`,
+                missingUsers && `输入轮次还差 ${missingUsers} 轮`,
                 missingTotal && `AI + 工具还差 ${missingTotal} 轮`,
               ].filter(Boolean).join("，")}</p>
             </li>
@@ -79,7 +83,7 @@ function WarningPanel({ alerts, muted, onConfirm }: {
 }
 
 export function useSessionAlerts(sessions: Session[] | null) {
-  const [enabled, setEnabled] = useState(() => read(enabledKey) === "on");
+  const [enabled, setEnabled] = useState(() => read(enabledKey) !== "off");
   const [pending, setPending] = useState<Alert[]>([]);
   const [muted, setMuted] = useState(false);
   const [confirmed, setConfirmed] = useState(readConfirmations);

@@ -70,7 +70,7 @@ it("只返回两天主会话，排除时钟提醒；并行工具各算一次，�
   const rows = await readLocal(fixture(), now);
   expect(rows).toEqual([
     { id: "cur", day: "2026-12-30", time: "10:05", firstAt, project: "App", title: "当天",
-      users: 1, manual: 1, shell: 0, answers: 2, finals: 1, tools: 2 },
+      users: 1, manual: 1, shell: 0, shellReturns: 0, answers: 2, finals: 1, tools: 2 },
   ]);
 });
 
@@ -133,7 +133,7 @@ it("一次手动提交后同步 Shell 只算工具，收到两条后台消息后
   `);
   more.close();
   const [after] = await readLocal(file, now);
-  expect(after).toMatchObject({ users: 3, manual: 1, shell: 2, answers: 3, finals: 1, tools: 12 });
+  expect(after).toMatchObject({ users: 3, manual: 1, shell: 2, shellReturns: 2, answers: 3, finals: 1, tools: 12 });
   expect(assess(after)).toMatchObject({ status: "pass", total: 15 });
   expect(JSON.stringify(after)).not.toContain("PRIVATE");
 });
@@ -162,7 +162,22 @@ it("按角色区分用户侧上下文、前台 Shell、后台启动和系统控�
   `);
   db.close();
   const [row] = await readLocal(file, now);
-  expect(row).toMatchObject({ users: 8, manual: 1, shell: 1, answers: 2, finals: 1, tools: 2 });
+  expect(row).toMatchObject({ users: 8, manual: 1, shell: 1, shellReturns: 0, answers: 2, finals: 1, tools: 2 });
+});
+
+it("前台 Shell 与后台回传按消息分别计数，不重复计后台启动、普通工具和系统提醒", async () => {
+  const file = fixture();
+  const db = new DatabaseSync(file);
+  db.exec(`INSERT INTO session_message (id,session_id,type,data,seq) VALUES
+    ('foreground','cur','shell','{}',9),
+    ('launch','cur','shell','{"metadata":{"background":true}}',10),
+    ('return','cur','synthetic','{"metadata":{"source":"shell"}}',11),
+    ('return2','cur','synthetic','{"metadata":{"source":"shell"}}',12),
+    ('else','cur','skill','{}',13),
+    ('clock','cur','synthetic','{"metadata":{"source":"shell","openai.persistent-reminder":{}}}',14)`);
+  db.close();
+  const [row] = await readLocal(file, now);
+  expect(row).toMatchObject({ users: 5, manual: 1, shell: 3, shellReturns: 2, tools: 2 });
 });
 
 it("同一会话收到真实提交后重新汇总，数据库缺失时不会创建文件", async () => {
@@ -210,7 +225,7 @@ it("直接检测仅输出两天汇总，沿用达标门槛，不暴露标题、�
   const { status, stdout, stderr } = checkLocal(file);
   expect(status).toBe(0);
   expect(readFileSync(file).equals(before)).toBe(true);
-  expect(stdout).toMatch(/今天.*1 个会话.*达标 1.*100%.*输入 2.*手动 1.*Shell 1.*其他 0.*AI 步骤 2.*终答 1.*工具 13/);
+  expect(stdout).toMatch(/今天.*1 个会话.*达标 1.*100%.*输入轮次 2.*用户轮次 1.*Shell 输出 1.*前台 0.*后台回传 1.*其他输入 0.*AI 轮次 2.*终答 1.*工具 13/);
   expect(stdout).toMatch(/昨天.*0 个会话.*达标 0.*—/);
   expect(stdout + stderr).not.toMatch(/PRIVATE|cur|prev|App|Notes|example\.db/);
 });

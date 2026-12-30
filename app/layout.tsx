@@ -4,7 +4,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Turnlog · 会话统计",
-  description: "按日期和项目核对 OpenCode Harness 的输入消息、AI 步骤及工具调用次数。",
+  description: "按日期和项目核对 OpenCode Harness 的输入轮次、AI 轮次及工具调用次数。",
   icons: { icon: "/turnlog.svg" },
 };
 

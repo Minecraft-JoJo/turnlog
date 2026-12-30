@@ -3,8 +3,8 @@ import { useId } from "react";
 import { summarize, type Session } from "../lib/sessions";
 
 const metrics = [
-  { key: "users", label: "输入消息", unit: "条", Icon: UserRound },
-  { key: "answers", label: "AI 步骤", unit: "步", Icon: Bot },
+  { key: "users", label: "输入轮次", unit: "轮", Icon: UserRound },
+  { key: "answers", label: "AI 轮次", unit: "轮", Icon: Bot },
   { key: "tools", label: "工具调用", unit: "次", Icon: Wrench },
 ] as const;
 
@@ -74,7 +74,9 @@ export function Metrics({ rows }: { rows: Session[] }) {
             <Sparkline values={chronological.map(s => s[key])} label={label} />
           </div>
           <div className="metric-note">{!totals.count ? "暂无会话"
-            : key === "users" ? `手动 ${totals.manual} · Shell ${totals.shell} · 其他 ${totals.other}`
+            : key === "users" ? <span className="input-summary">
+              <span>用户轮次 {totals.manual}</span><span>Shell 输出 {totals.shell}</span><span>其他 {totals.other}</span>
+            </span>
             : key === "answers" ? `终答 ${totals.finals} · 工具步骤 ${totals.answers - totals.finals}`
             : `平均 ${(totals[key] / totals.count).toFixed(1)} ${unit} / 会话`}</div>
         </div>

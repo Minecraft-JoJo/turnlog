@@ -9,7 +9,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 const today = "2026-12-30";
 const snapshot = {
   today, updated: "14:05",
-  sessions: [{ id: "cur", firstAt: new Date(2026,11,30,10).getTime(), day: today, time: "13:20", project: "App", title: "本机夹具", users: 2, manual: 1, shell: 1, answers: 3, finals: 1, tools: 12 }],
+  sessions: [{ id: "cur", firstAt: new Date(2026,11,30,10).getTime(), day: today, time: "13:20", project: "App", title: "本机夹具", users: 2, manual: 1, shell: 1, shellReturns: 0, answers: 3, finals: 1, tools: 12 }],
 };
 const failed = { today, sessions: null };
 const starKey = "turnlog:local:stars:v1";
@@ -61,7 +61,8 @@ it("同日失败保留最后成功时间与筛选，恢复后替换计数，跨�
   expect(screen.queryByText("本机夹具")).toBeNull();
 });
 
-it("仅前台每分钟刷新，页面恢复可见时重读，卸载后停止", () => {
+it("手动关闭警告后仅前台每分钟刷新，页面恢复可见时重读，卸载后停止", () => {
+  localStorage.setItem("turnlog:local:alerts:enabled", "off");
   const app = render(<SessionApp snapshot={snapshot} />);
   const minute = () => act(() => vi.advanceTimersByTime(60_000));
   minute();
@@ -95,6 +96,7 @@ it("示例在浏览器内切日和刷新，星标与本机隔离", () => {
 
 it("本机导出包含筛选命中的所有分页和会话 ID，排除未命中的行", async () => {
   vi.useRealTimers();
+  localStorage.setItem("turnlog:local:alerts:enabled", "off");
   const sessions = Array.from({ length: 27 }, (_, i) => ({
     ...snapshot.sessions[0], id: `row-${i}`, title: `测试会话 ${i}`, users: i === 26 ? 1 : 2, shell: i === 26 ? 0 : 1,
   }));

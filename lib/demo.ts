@@ -38,11 +38,13 @@ export function demoSessions(today: string): Session[] {
     const ordinal = (Date.parse(day) - Date.parse("2026-12-30")) / 86_400_000;
     return samples[Math.abs(ordinal) % samples.length].map(
       ([time, project, title, users, answers, tools], index) => {
-        const shell = users >= 2 && index % 2 === 0 ? 1 : 0;
+        const shell = index === 0 ? 2 : users >= 2 && index % 2 === 0 ? 1 : 0;
+        const other = users >= 3 && index % 4 === 1 ? 1 : 0;
         return {
           id: `demo-${day}-${index}`, day, time, project, title,
           firstAt: new Date(`${day}T${time}:00`).getTime() - (12 + index * 3) * 60_000,
-          users, manual: users - shell, shell, answers, finals: 1, tools,
+          users, manual: users - shell - other, shell, shellReturns: index % 4 === 0 ? Math.min(shell, 1) : 0,
+          answers, finals: 1, tools,
         };
       },
     );

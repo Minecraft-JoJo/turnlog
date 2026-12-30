@@ -1,10 +1,23 @@
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight } from "lucide-react";
-import { assess, formatFirstAt, limits, summarize, type Session, type SortKey } from "../lib/sessions";
+import { assess, formatFirstAt, limits, otherInputs, summarize, type HarnessCounts, type Session, type SortKey } from "../lib/sessions";
+import { CopyTitle } from "./CopyTitle";
 import { Project, StarButton, StateLabel } from "./SessionInfo";
 
 const columns = [
-  ["users", "输入消息"], ["answers", "AI 步骤"], ["tools", "工具调用"], ["total", "AI + 工具"],
+  ["users", "输入轮次"], ["answers", "AI 轮次"], ["tools", "工具调用"], ["total", "AI + 工具"],
 ] as const;
+
+function InputCell({ counts, short = false }: { counts: HarnessCounts; short?: boolean }) {
+  const other = otherInputs(counts);
+  return (
+    <td className="input-cell">
+      <span className={short ? "short" : ""}><span className="mobile-label">输入轮次</span>{counts.users}</span>
+      <span className="input-sources" title={`用户轮次 ${counts.manual} · 前台 Shell ${counts.shell - counts.shellReturns} · 后台回传 ${counts.shellReturns} · 其他输入 ${other}`}>
+        <span>用户 {counts.manual}</span><span>Shell {counts.shell}</span>{other > 0 && <span>其他 {other}</span>}
+      </span>
+    </td>
+  );
+}
 
 type TableProps = {
   rows: Session[];
@@ -54,15 +67,18 @@ export function SessionTable({ rows, sort, direction, onSort, onOpen, stars, onS
                 <div className="row-title">
                   <StarButton row={row} starred={stars.includes(row.id)} toggle={() => onStar(row.id)} />
                   <div className="session-identity">
-                    <button className="session-title" title={row.title} aria-label={`查看会话：${row.title}`}
-                      onClick={() => onOpen(row)}>{row.title}</button>
+                    <div className="title-line">
+                      <button className="session-title" title={row.title} aria-label={`查看会话：${row.title}`}
+                        onClick={() => onOpen(row)}>{row.title}</button>
+                      <CopyTitle title={row.title} />
+                    </div>
                     <code title="选中会话 ID">{row.id}</code>
                   </div>
                 </div>
               </td>
               <td className="col-project"><Project name={row.project} /></td>
-              <td className={missingUsers ? "short" : ""}><span className="mobile-label">输入消息</span>{row.users}</td>
-              <td><span className="mobile-label">AI 步骤</span>{row.answers}</td>
+              <InputCell counts={row} short={missingUsers > 0} />
+              <td><span className="mobile-label">AI 轮次</span>{row.answers}</td>
               <td><span className="mobile-label">工具调用</span>{row.tools}</td>
               <td className="col-total">
                 <span className="mobile-label">AI + 工具</span>
@@ -102,7 +118,7 @@ export function ProjectTable({ rows, onSelect }: {
       <thead>
         <tr>
           <th scope="col">项目名称</th><th scope="col">会话数</th><th scope="col">已达标</th>
-          <th scope="col">本地达标率</th><th scope="col">输入消息</th><th scope="col">AI 步骤</th>
+          <th scope="col">本地达标率</th><th scope="col">输入轮次</th><th scope="col">AI 轮次</th>
           <th scope="col">工具调用</th><th scope="col"><span className="sr-only">会话</span></th>
         </tr>
       </thead>
@@ -118,8 +134,8 @@ export function ProjectTable({ rows, onSelect }: {
               <td><span className="mobile-label">会话数</span>{stats.count}</td>
               <td><span className="mobile-label">已达标</span>{stats.passed}</td>
               <td><span className="mobile-label">达标率</span><b>{rate === null ? "—" : `${rate}%`}</b></td>
-              <td><span className="mobile-label">输入消息</span>{stats.users}</td>
-              <td><span className="mobile-label">AI 步骤</span>{stats.answers}</td>
+              <InputCell counts={stats} />
+              <td><span className="mobile-label">AI 轮次</span>{stats.answers}</td>
               <td><span className="mobile-label">工具调用</span>{stats.tools}</td>
               <td className="project-link">查看会话 <ChevronRight size={15} /></td>
             </tr>

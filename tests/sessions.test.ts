@@ -5,10 +5,10 @@ import {
 import { demoSessions } from "../lib/demo";
 
 const rows: Session[] = [
-  { id: "a", firstAt: new Date(2026,11,31,8,3,5).getTime(), day: "2026-12-31", time: "09:00", project: "LumiMD", title: "导出 PDF", users: 2, manual: 1, shell: 1, answers: 3, finals: 1, tools: 12 },
-  { id: "b", firstAt: new Date(2026,11,31,14).getTime(), day: "2026-12-31", time: "15:20", project: "LumiMD", title: "修正 PDF 页码", users: 1, manual: 1, shell: 0, answers: 3, finals: 1, tools: 24 },
-  { id: "c", firstAt: new Date(2026,11,31,9).getTime(), day: "2026-12-31", time: "10:10", project: "Turnlog", title: "PDF 预览", users: 5, manual: 2, shell: 2, answers: 4, finals: 2, tools: 10 },
-  { id: "d", firstAt: new Date(2027,0,1,15).getTime(), day: "2027-01-01", time: "16:00", project: "LumiMD", title: "导出 PDF", users: 4, manual: 3, shell: 0, answers: 7, finals: 3, tools: 18 },
+  { id: "a", firstAt: new Date(2026,11,31,8,3,5).getTime(), day: "2026-12-31", time: "09:00", project: "LumiMD", title: "导出 PDF", users: 2, manual: 1, shell: 1, shellReturns: 1, answers: 3, finals: 1, tools: 12 },
+  { id: "b", firstAt: new Date(2026,11,31,14).getTime(), day: "2026-12-31", time: "15:20", project: "LumiMD", title: "修正 PDF 页码", users: 1, manual: 1, shell: 0, shellReturns: 0, answers: 3, finals: 1, tools: 24 },
+  { id: "c", firstAt: new Date(2026,11,31,9).getTime(), day: "2026-12-31", time: "10:10", project: "Turnlog", title: "PDF 预览", users: 5, manual: 2, shell: 2, shellReturns: 1, answers: 4, finals: 2, tools: 10 },
+  { id: "d", firstAt: new Date(2027,0,1,15).getTime(), day: "2027-01-01", time: "16:00", project: "LumiMD", title: "导出 PDF", users: 4, manual: 3, shell: 0, shellReturns: 0, answers: 7, finals: 3, tools: 18 },
 ];
 
 describe("单会话初筛", () => {
@@ -26,7 +26,7 @@ describe("单会话初筛", () => {
 
   it("先逐条判断再汇总，避免不同会话互相补足", () => {
     expect(summarize(rows.slice(0, 3))).toEqual({
-      count: 3, passed: 1, rate: 33, users: 8, manual: 4, shell: 3, other: 1, answers: 10, finals: 4, tools: 46,
+      count: 3, passed: 1, rate: 33, users: 8, manual: 4, shell: 3, shellReturns: 2, other: 1, answers: 10, finals: 4, tools: 46,
     });
     expect(summarize([]).rate).toBeNull();
   });
@@ -80,7 +80,9 @@ it("本机 CSV 保留会话 ID 和本地判定，示例不导出 ID", () => {
   expect(local[0]).toContain('"会话 ID"');
   expect(local[0]).toContain('"首次发送时间"');
   expect(local[1]).toContain('"2026-12-31 08:03:05"');
-  expect(local[0]).toContain('"输入消息","AI 步骤","工具调用","AI + 工具","达标状态","手动输入","Shell 输入","其他输入","终答"');
+  expect(local[0]).toContain('"输入轮次","AI 轮次","工具调用","AI + 工具","达标状态","用户轮次","Shell 输出次数","其他输入","终答"');
+  expect(local[0]).toMatch(/"前台 Shell 消息","后台 Shell 回传"$/);
+  expect(local[1]).toMatch(/"0","1"$/);
   expect(local[1]).toContain('"已达标","1","1","0","1","a"');
   expect(local[0]).not.toMatch(/平台|差异/);
   expect(local[1]).toContain('"a"');

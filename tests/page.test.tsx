@@ -42,7 +42,7 @@ it("页面直接从隔离的本机库读取摘要，只传递日期、时间和�
   const page = await renderPage();
   expect(page.props.snapshot).toEqual({
     today: "2026-12-30", updated: "14:05",
-    sessions: [{ id: "example", project: "App", title: "本地会话", users: 1, manual: 1, shell: 0,
+    sessions: [{ id: "example", project: "App", title: "本地会话", users: 1, manual: 1, shell: 0, shellReturns: 0,
       answers: 1, finals: 1, tools: 0, day: "2026-12-30", time: "14:05", firstAt: Date.now()-2000 }],
   });
 });

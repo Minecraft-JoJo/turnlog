@@ -18,6 +18,16 @@ dialog::backdrop { background: rgb(11 21 46 / 38%); }
 .detail-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-right: 24px; }
 .detail-title h2 { margin: 0; }
 .detail-title .badge { margin: 0; }
+.input-details { color: var(--body); margin: 12px 0; font-size: .85rem; }
+.input-details > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 3px 12px;
+  margin-block: 9px;
+}
+.input-details dd { margin: 0; font-weight: 600; }
+.input-details dd + dd { grid-column: 1 / -1; color: var(--muted); font-size: .78rem; font-weight: 430; }
 .detail-meta { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin: 16px 0 6px; color: var(--muted); font-size: .8rem; }
 .detail-meta > :last-child { white-space: nowrap; }
 .dialog-body h3 { color: var(--ink); font-size: .94rem; font-weight: 620; margin: 20px 0 7px; }
@@ -38,6 +48,11 @@ dialog::backdrop { background: rgb(11 21 46 / 38%); }
 .dialog-body .session-id { font-size: .76rem; margin-bottom: 18px; overflow-wrap: anywhere; }
 .session-id code { user-select: all; }
 .warning-panel {
+  --ink: #fff;
+  --paper: #940e1c;
+  --muted: #ffebed;
+  --accent: #fff;
+  --blue-pale: rgb(255 255 255 / 14%);
   width: min(740px, calc(100% - 24px));
   max-width: none;
   max-height: min(84svh, 830px);
@@ -69,6 +84,7 @@ dialog::backdrop { background: rgb(11 21 46 / 38%); }
 .warning-panel li { padding: 16px 0; overflow-wrap: anywhere; }
 .warning-panel li + li { border-top: 1px solid #cb636d; }
 .warning-panel li > div { justify-content: space-between; font-size: 1rem; }
+.warning-panel .title-line { flex: 1; }
 .warning-panel li b { white-space: nowrap; font-size: .86rem; }
 .warning-panel code { user-select: all; font: .8rem/1.55 Consolas, monospace; color: #ffebed; }
 .warning-panel .warning-gap { color: white; font-weight: 650; font-size: .92rem; }
@@ -90,4 +106,7 @@ dialog::backdrop { background: rgb(11 21 46 / 38%); }
   .dialog-body { padding: 22px; }
   .detail-meta { gap: 8px; font-size: .7rem; }
   .dialog-body .session-id { font-size: .7rem; }
+  .warning-panel li > div { flex-wrap: wrap; gap: 4px; }
+  .warning-panel .title-line { min-width: min(100%, 160px); }
+  .warning-panel li b { font-size: .78rem; }
 }

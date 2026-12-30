@@ -7,9 +7,9 @@ import type { Session } from "../lib/sessions";
 
 const firstAt = new Date(2026, 11, 29, 22, 5, 7).getTime();
 const sessions: Session[] = [
-  { id: "cur", firstAt, day: "2026-12-30", time: "12:10", project: "Alpha", title: "导出报表", users: 2, manual: 1, shell: 1, answers: 5, finals: 1, tools: 10 },
-  { id: "late", firstAt, day: "2026-12-30", time: "16:15", project: "Beta", title: "修正页眉", users: 1, manual: 1, shell: 0, answers: 2, finals: 1, tools: 19 },
-  { id: "prev", firstAt: firstAt-36_000_000, day: "2026-12-29", time: "14:10", project: "Alpha", title: "清理样式", users: 3, manual: 1, shell: 1, answers: 3, finals: 1, tools: 11 },
+  { id: "cur", firstAt, day: "2026-12-30", time: "12:10", project: "Alpha", title: "导出报表", users: 2, manual: 1, shell: 1, shellReturns: 1, answers: 5, finals: 1, tools: 10 },
+  { id: "late", firstAt, day: "2026-12-30", time: "16:15", project: "Beta", title: "修正页眉", users: 1, manual: 1, shell: 0, shellReturns: 0, answers: 2, finals: 1, tools: 19 },
+  { id: "prev", firstAt: firstAt-36_000_000, day: "2026-12-29", time: "14:10", project: "Alpha", title: "清理样式", users: 3, manual: 1, shell: 1, shellReturns: 0, answers: 3, finals: 1, tools: 11 },
 ];
 
 function setup() {
@@ -41,8 +41,8 @@ it("本地概览、规则和项目只有本机判定，无需登录或额外请�
   expect(screen.getByText("本地达标率")).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "统计规则" }));
   const dialog = screen.getByRole("dialog");
-  expect(dialog.textContent).toContain("输入消息 ≥ 2 条");
-  expect(dialog.textContent).toContain("AI 步骤 + 工具调用 ≥ 15 轮");
+  expect(dialog.textContent).toContain("输入轮次 ≥ 2 轮");
+  expect(dialog.textContent).toContain("AI 轮次 + 工具调用 ≥ 15 轮");
   expect(dialog.textContent).toContain("Shell");
   expect(dialog.textContent).toContain("Harness");
   expect(dialog.textContent).not.toMatch(/平台|导入/);
@@ -50,6 +50,8 @@ it("本地概览、规则和项目只有本机判定，无需登录或额外请�
   await user.click(screen.getByRole("button", { name: "项目统计" }));
   const projects = screen.getByRole("table", { name: "项目统计列表" });
   expect(projects.textContent).toContain("100%");
+  expect(projects.textContent).toMatch(/输入轮次.*AI 轮次/);
+  expect(within(projects).getByRole("row", { name: /Alpha/ }).textContent).toMatch(/用户 1.*Shell 1/);
   expect(projects.textContent).not.toMatch(/平台|未同步/);
   expect(fetch).not.toHaveBeenCalled();
 });
@@ -91,13 +93,13 @@ it("先筛未达标再搜标题，空结果时可一键恢复", async () => {
   expect(screen.getByText("导出报表")).toBeTruthy();
 });
 
-it("按项目筛选后达标率同步，按输入消息排序包含后台回传", async () => {
+it("按项目筛选后达标率同步，按输入轮次排序包含后台回传", async () => {
   const user = setup();
   const titles = () => screen.getAllByRole("button", { name: /^查看会话：/ }).map(node => node.textContent);
   expect(titles()).toEqual(["修正页眉", "导出报表"]);
-  await user.click(screen.getByRole("button", { name: /按输入消息排序/ }));
+  await user.click(screen.getByRole("button", { name: /按输入轮次排序/ }));
   expect(titles()).toEqual(["导出报表", "修正页眉"]);
-  await user.click(screen.getByRole("button", { name: /按输入消息排序/ }));
+  await user.click(screen.getByRole("button", { name: /按输入轮次排序/ }));
   expect(titles()).toEqual(["修正页眉", "导出报表"]);
   await user.selectOptions(screen.getByRole("combobox", { name: "按项目筛选" }), "Alpha");
   expect(titles()).toEqual(["导出报表"]);
@@ -115,14 +117,52 @@ it("查看会话可以分别核对两项标准", async () => {
   expect(panel.getByText("late")).toBeTruthy();
   expect(panel.getByText("2026-12-29 22:05:07")).toBeTruthy();
   expect(screen.getByRole("dialog").textContent).not.toMatch(/平台|未同步/);
-  expect(panel.getByText("还差 1 条")).toBeTruthy();
-  expect(panel.getByText(/2 个 AI 步骤.*19 次工具调用/)).toBeTruthy();
+  expect(panel.getByText("还差 1 轮")).toBeTruthy();
+  expect(panel.getByText(/AI 轮次 2.*19 次工具调用/)).toBeTruthy();
   await user.click(panel.getByRole("button", { name: "关闭" }));
   expect(screen.queryByRole("dialog")).toBeNull();
   await user.click(screen.getByRole("button", { name: "查看会话：导出报表" }));
   const detail = screen.getByRole("dialog").textContent;
-  expect(detail).toMatch(/手动 1.*Shell 1.*其他 0/);
+  expect(detail).toMatch(/用户轮次.*1 轮.*Shell 输出.*1 次.*前台 0.*后台回传 1.*其他输入.*0 轮/);
   expect(detail).toMatch(/终答 1.*工具步骤 4/);
+});
+
+it("输入轮次在统计和列表分别列出用户、Shell 和其他输入，详情再拆分 Shell", async () => {
+  const user = userEvent.setup();
+  const item = { ...sessions[0], users: 5, manual: 1, shell: 3, shellReturns: 2 };
+  render(<Dashboard today={item.day} sessions={[item]} onRefresh={() => {}} />);
+  expect(screen.getByRole("region", { name: "当前筛选统计" }).textContent)
+    .toMatch(/输入轮次5轮.*用户轮次 1.*Shell 输出 3.*其他 1/);
+  expect(screen.getByRole("row", { name: /导出报表/ }).textContent).toMatch(/用户 1.*Shell 3.*其他 1/);
+  await user.click(screen.getByRole("button", { name: "查看会话：导出报表" }));
+  expect(screen.getByRole("dialog").textContent).toMatch(/前台 1.*后台回传 2.*其他输入.*1 轮/);
+});
+
+it("列表和详情可复制完整的长标题，不打开其他面板、不复制 ID", async () => {
+  const user = userEvent.setup();
+  const title = "标点 / 空格、".repeat(25) + "标题末尾";
+  render(<Dashboard today={sessions[0].day} sessions={[{ ...sessions[0], title }]} onRefresh={() => {}} />);
+  await user.click(screen.getByRole("button", { name: `复制标题：${title}` }));
+  expect(await navigator.clipboard.readText()).toBe(title);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByText("已复制")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: `查看会话：${title}` }));
+  await navigator.clipboard.writeText("待覆盖");
+  await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: `复制标题：${title}` }));
+  expect(await navigator.clipboard.readText()).toBe(title);
+  expect(screen.getByRole("dialog")).toBeTruthy();
+});
+
+it("浏览器拒绝剪贴板时提示手动复制，保留标题选区，重试可成功", async () => {
+  const user = setup();
+  vi.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(new Error("denied"));
+  const copy = screen.getByRole("button", { name: "复制标题：修正页眉" });
+  await user.click(copy);
+  expect(screen.getByText(/请手动复制/)).toBeTruthy();
+  expect(window.getSelection()?.toString()).toBe("修正页眉");
+  await user.click(copy);
+  expect(await navigator.clipboard.readText()).toBe("修正页眉");
+  expect(screen.queryByText(/请手动复制/)).toBeNull();
 });
 
 it("25 条一页，上下页码同步，按 ID 搜索从首页开始", async () => {

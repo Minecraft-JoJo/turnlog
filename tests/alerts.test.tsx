@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SessionApp } from "../components/SessionApp";
 import type { Session } from "../lib/sessions";
@@ -11,7 +12,7 @@ const hour = 3_600_000;
 const firstAt = new Date(2026, 11, 29, 23, 40).getTime();
 const row: Session = {
   id: "ses_test", firstAt, day: "2026-12-29", time: "23:57", project: "App", title: "核对界面",
-  manual: 1, users: 1, shell: 0, answers: 2, finals: 1, tools: 3,
+  manual: 1, users: 1, shell: 0, shellReturns: 0, answers: 2, finals: 1, tools: 3,
 };
 const passed = { ...row, id: "passed", title: "已完成", users: 2, manual: 2, tools: 13 };
 const today = "2026-12-30";
@@ -55,14 +56,39 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it("默认关闭；跨日期和筛选合并到期项，忽略已达标项。必须确定，刷新后不再提示同一档", async () => {
-  const other = { ...row, firstAt: firstAt - 4 * hour, title: "另一项", id: "ses_other", users: 2 };
-  const app = render(panel(row, other, passed));
+it("默认开启，手动关闭后刷新仍关闭，重新开启立即核对到期会话", async () => {
+  const app = render(panel(passed));
+  expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("true");
+  toggle();
+  app.unmount();
+  render(panel(row));
   await flush();
+  expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("false");
   expect(screen.queryByRole("alertdialog")).toBeNull();
   expect(beep).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "搜不到" } });
   toggle();
+  await flush();
+  expect(dialog().textContent).toContain("核对界面");
+});
+
+it("警告中复制标题不确认警告，也不修改确认记录", async () => {
+  userEvent.setup();
+  localStorage.setItem("turnlog:local:alerts:enabled", "on");
+  render(panel(row));
+  await flush();
+  vi.useRealTimers(); // The simulated clipboard reads its Blob with an asynchronous FileReader.
+  await act(async () => {
+    fireEvent.click(within(dialog()).getByRole("button", { name: "复制标题：核对界面" }));
+  });
+  expect(await navigator.clipboard.readText()).toBe("核对界面");
+  expect(dialog().textContent).toContain("已复制");
+  expect(localStorage.getItem("turnlog:local:alerts:confirmed")).toBeNull();
+});
+
+it("默认自动检查；跨日期和筛选合并到期项，忽略已达标项。必须确定，刷新后不再提示同一档", async () => {
+  const other = { ...row, firstAt: firstAt - 4 * hour, title: "另一项", id: "ses_other", users: 2 };
+  const app = render(panel(row, other, passed));
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "搜不到" } });
   await flush();
   expect(screen.getAllByRole("alertdialog")).toHaveLength(1);
   expect(dialog().textContent).toContain("ses_test");
@@ -70,7 +96,7 @@ it("默认关闭；跨日期和筛选合并到期项，忽略已达标项。必�
   expect(dialog().textContent).toContain("2026-12-29 23:40:00");
   expect(dialog().textContent).toContain("1 小时");
   expect(dialog().textContent).toContain("5 小时");
-  expect(dialog().textContent).toContain("输入还差 1 条");
+  expect(dialog().textContent).toContain("输入轮次还差 1 轮");
   expect(dialog().textContent).toContain("AI + 工具还差 10 轮");
   expect(dialog().textContent).not.toContain("已完成");
   expect(beep).toHaveBeenCalledTimes(1);
@@ -97,7 +123,6 @@ it("默认关闭；跨日期和筛选合并到期项，忽略已达标项。必�
 
 it("警告未确认时跨日仍保留，确认后不会因重新打开或切换开关而重复", async () => {
   const app = render(panel(row));
-  toggle();
   await flush();
   expect(dialog().textContent).toContain("ses_test");
   app.rerender(<SessionApp snapshot={{ today: "2026-12-31", sessions: [], updated: "00:00" }} />);
@@ -114,7 +139,6 @@ it("警告未确认时跨日仍保留，确认后不会因重新打开或切换�
 it("在第 1、5、23 小时分别到点，用最新快照判断，确认后不会无限重复", async () => {
   vi.setSystemTime(firstAt + hour - 1000);
   const app = render(panel(row));
-  toggle();
   await flush();
   for (const stage of [1, 5, 23]) {
     vi.setSystemTime(firstAt + stage * hour - 1000);
@@ -139,7 +163,6 @@ it("在第 1、5、23 小时分别到点，用最新快照判断，确认后不�
 it("后台也刷新，读库失败不使用旧数据发警告；休眠恢复只补最新一档，达标后停止", async () => {
   vi.setSystemTime(firstAt + 0.5 * hour);
   const app = render(panel(row));
-  toggle();
   await flush();
   vi.spyOn(document, "hidden", "get").mockReturnValue(true);
   refresh.mockClear();
@@ -170,9 +193,9 @@ it("后台也刷新，读库失败不使用旧数据发警告；休眠恢复只�
 
 it("声音或本地存储不可用仍能看到警告；示例不触发真实提醒", async () => {
   vi.stubGlobal("AudioContext", undefined);
+  vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("unavailable"); });
   vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("unavailable"); });
   const app = render(panel(row));
-  toggle();
   await flush();
   expect(dialog().textContent).toMatch(/声音/);
   confirm();
