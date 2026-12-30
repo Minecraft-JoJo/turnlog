@@ -1,6 +1,9 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
+// Headless Chromium normally hides the scrollbar, masking layout shifts on Windows.
+test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-30T14:30:00+08:00"));
   await page.goto("/?demo=1");
@@ -74,6 +77,53 @@ test("切日时统计与列表过渡，减少动态效果时立即切换，快�
   await search.fill("Markdown");
   await expect(search).toBeFocused();
   await expect(page.locator(".sessions tbody tr")).toHaveCount(1);
+});
+
+test("面板淡出结束后，旧统计和列表在快照释放前保持透明", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const projectTab = page.getByRole("button", { name: "项目统计" });
+  const opacity = await projectTab.evaluate(async (button: HTMLButtonElement) => {
+    await Promise.allSettled(document.getAnimations().map(a => a.finished));
+    button.click();
+    for (let frame = 0; frame < 120; frame++) {
+      await new Promise(requestAnimationFrame);
+      const values: Record<string, string> = {};
+      for (const animation of document.getAnimations()) {
+        const effect = animation.effect as KeyframeEffect;
+        const pseudo = effect.pseudoElement;
+        if (!pseudo?.startsWith("::view-transition-old(turnlog-") ||
+            !effect.getKeyframes().some(k => k.opacity !== undefined)) continue;
+        // Inspect the exact end of each fade while the other snapshots are still live.
+        animation.finish();
+        values[pseudo] = getComputedStyle(document.documentElement, pseudo).opacity;
+      }
+      if (Object.keys(values).length) return values;
+    }
+  });
+  expect(opacity).toEqual({
+    "::view-transition-old(turnlog-stats)": "0",
+    "::view-transition-old(turnlog-rows)": "0",
+  });
+});
+
+test("开关统计规则和切换长短列表时主界面保持对齐", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => document.fonts.ready);
+  const layout = () => page.locator(".topbar, main").evaluateAll(elements =>
+    elements.map(element => {
+      const { left, width } = element.getBoundingClientRect();
+      return { left, width };
+    }));
+  const initial = await layout();
+  await page.getByRole("button", { name: "统计规则" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  expect(await layout()).toEqual(initial);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog")).toHaveCount(0);
+  expect(await layout()).toEqual(initial);
+  await page.getByRole("button", { name: "星标会话" }).click();
+  await expect(page.getByText("当天还没有星标会话")).toBeVisible();
+  expect(await layout()).toEqual(initial);
 });
 
 test("弹窗退出期间恢复焦点，退出结束后移除，减少动态效果时跳过淡出", async ({ page }) => {
@@ -175,9 +225,12 @@ test("月历可在手机、横屏和桌面上切换年份，键盘选日或退�
 
 test("窄屏、平板和桌面不产生横向溢出，可在移动端打开会话", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  for (const [width, height] of [[1440, 900], [1024, 768], [981, 768], [901, 720], [844, 390], [768, 1024], [390, 844], [375, 812], [320, 640]]) {
+  for (const [width, height] of [[1440, 900], [1024, 768], [981, 768], [901, 720], [844, 390], [801, 768], [768, 1024], [390, 844], [375, 812], [320, 640]]) {
     await page.setViewportSize({ width, height });
     await expect(page.getByRole("button", { name: /查看会话：修复 Markdown/ })).toBeVisible();
+    expect(await page.locator("h1").evaluate(title =>
+      title.getBoundingClientRect().height <= Math.ceil(parseFloat(getComputedStyle(title).lineHeight))
+    ), `${width}px 标题不换行`).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), `${width}px`).toBeLessThanOrEqual(width);
     await expect(page.getByRole("row", { name: /修复 Markdown/ }).getByText("在运行")).toBeVisible();
     await expect(page.getByRole("row", { name: /会话统计面板设计/ }).getByText("在运行")).toBeVisible();

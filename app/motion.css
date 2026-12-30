@@ -1,6 +1,7 @@
 :root {
   --arrive: cubic-bezier(.2, .8, .2, 1);
   --panel-time: 200ms;
+  view-transition-name: none;
 }
 
 @keyframes appear { from { opacity: 0; } }
@@ -30,7 +31,9 @@
 /* Keep controls live. Crossfade the two snapshots at natural size even when
    the number of rows changes substantially. */
 ::view-transition { pointer-events: none; }
-::view-transition-group(.panel-fade) { animation: none; }
+/* Disable resizing without resetting the fill mode inherited by the snapshots.
+   The old image must stay transparent until the browser releases it. */
+::view-transition-group(.panel-fade) { animation-name: none; }
 ::view-transition-old(.panel-fade), ::view-transition-new(.panel-fade) {
   animation-duration: var(--panel-time);
   animation-timing-function: ease-in-out;

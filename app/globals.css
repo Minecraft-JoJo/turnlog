@@ -3,6 +3,8 @@
 @import "./motion.css";
 
 * { box-sizing: border-box; }
+/* Keep the same content width when a modal locks scrolling or a list gets shorter. */
+html { scrollbar-gutter: stable; }
 body, h1, h2, h3, p { margin: 0; }
 body {
   font-family: "Public Sans Variable", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
@@ -403,7 +405,7 @@ footer { display: flex; justify-content: space-between; gap: 8px; padding: 18px 
   .metric strong { font-size: 1.8rem; }
   .metric-note { font-size: .73rem; }
   .dial { width: 32%; right: 5%; }
-  .heading { padding: 25px 0 20px; }
+  .heading { padding: 25px 0 20px; gap: 12px; }
   .heading-title { gap: 12px; }
   .period button { padding: 0 6px; min-width: 52px; }
   .results { margin-top: 18px; }
@@ -470,6 +472,7 @@ footer { display: flex; justify-content: space-between; gap: 8px; padding: 18px 
 @media (max-width: 370px) {
   .wrap { width: calc(100% - 24px); }
   .brand { font-size: 1.16rem; }
+  h1 { font-size: 1.25rem; }
   .metric { padding-inline: 10px; }
   .metric strong { font-size: 1.48rem; }
   .day { gap: 4px; padding: 0 6px; font-size: .75rem; }
