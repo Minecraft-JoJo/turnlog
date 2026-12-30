@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { dueAlerts, type Alert, type Confirmations } from "../lib/alerts";
 import { assess, formatFirstAt, type Session } from "../lib/sessions";
 import { CopyTitle } from "./CopyTitle";
+import { useDialog } from "./useDialog";
 
 const enabledKey = "turnlog:local:alerts:enabled";
 const confirmedKey = "turnlog:local:alerts:confirmed";
@@ -36,15 +37,11 @@ function beep(audio: AudioContext) {
   tone.stop(t + 0.7);
 }
 
-function WarningPanel({ alerts, muted, onConfirm }: {
+function WarningPanel({ alerts: current, muted, onConfirm }: {
   alerts: Alert[]; muted: boolean; onConfirm: () => void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current!;
-    dialog.showModal();
-    return () => dialog.close();
-  }, []);
+  const { ref, visible: alerts } = useDialog(current.length ? current : null);
+  if (!alerts) return null;
   return (
     <dialog className="warning-panel" ref={ref} role="alertdialog" aria-modal="true"
       aria-labelledby="warning-title" aria-describedby="warning-note" onCancel={event => event.preventDefault()}>
@@ -172,6 +169,5 @@ export function useSessionAlerts(sessions: Session[] | null) {
   const alerts = pending.map(({ row, stage }) => ({
     row: sessions?.find(s => s.id === row.id) ?? row, stage,
   }));
-  return { enabled, control, panel: alerts.length > 0
-    ? <WarningPanel alerts={alerts} muted={muted} onConfirm={confirm} /> : null };
+  return { enabled, control, panel: <WarningPanel alerts={alerts} muted={muted} onConfirm={confirm} /> };
 }

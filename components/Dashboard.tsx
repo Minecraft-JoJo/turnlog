@@ -6,7 +6,7 @@ import {
   Download, FolderClosed, Folders, LayoutDashboard, Moon, RefreshCw, Search,
   SearchX, Star, Sun, X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { addTransitionType, startTransition, useEffect, useLayoutEffect, useRef, useState, ViewTransition } from "react";
 import { dateKey, limits, selectSessions, summarize, toCsv, type Filter, type Session, type SortKey } from "../lib/sessions";
 import { Metrics } from "./Metrics";
 import { InfoDialog } from "./SessionInfo";
@@ -23,6 +23,19 @@ const filters = [
 type View = (typeof views)[number]["id"];
 const pageSize = 25;
 const themeKey = "turnlog:theme";
+// Snapshots are for deliberate view changes only. A background refresh must
+// leave the controls, scroll position and unchanged results alone.
+const panelTransition = { default: "none", panel: "panel-fade" };
+function changePanel(update: () => void) {
+  if (typeof document.startViewTransition !== "function" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    update();
+    return;
+  }
+  startTransition(() => {
+    addTransitionType("panel");
+    update();
+  });
+}
 const sortNames: Record<SortKey, string> = {
   time: "更新时间", firstAt: "首次发送", users: "输入轮次", answers: "AI 轮次", tools: "工具调用", total: "AI + 工具",
 };
@@ -115,6 +128,25 @@ export function Dashboard({
   const hasFilters = Boolean(project || query || filter !== "all");
   const isProjects = view === "projects";
 
+  // Search and paging stay synchronous so typing and scroll never wait for a snapshot.
+  const lastResults = useRef({ query, current });
+  useLayoutEffect(() => {
+    const previous = lastResults.current;
+    lastResults.current = { query, current };
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const searchChanged = query !== previous.query;
+    const pageChanged = current !== previous.current;
+    if (!searchChanged && !pageChanged && typeof document.startViewTransition === "function") return;
+    const list = resultPanel.current?.querySelector(".result-content");
+    const stats = resultPanel.current?.previousElementSibling;
+    const targets = pageChanged && !searchChanged ? [list] : [list, stats];
+    const animations = targets.map(target => target?.animate?.(
+      [{ opacity: searchChanged ? .74 : .36 }, { opacity: 1 }],
+      { duration: searchChanged ? 130 : 190, easing: "ease-out" },
+    ));
+    return () => animations.forEach(animation => animation?.cancel());
+  }, [query, current, view, day, project, sort, direction, filter]);
+
   useEffect(() => {
     if (!unavailable) save(starKey, JSON.stringify(stars));
   }, [stars, starKey, unavailable]);
@@ -144,27 +176,35 @@ export function Dashboard({
   }
 
   function changeView(next: View) {
-    setView(next);
-    resetFilters();
+    changePanel(() => {
+      setView(next);
+      resetFilters();
+    });
   }
 
   function openProject(name: string) {
     // The project totals already reflect the search; keep the same scope.
-    setView("overview");
-    setProject(name);
-    setPage(1);
+    changePanel(() => {
+      setView("overview");
+      setProject(name);
+      setPage(1);
+    });
   }
 
   function changeSort(key: SortKey) {
-    setDirection(key === sort && direction === "desc" ? "asc" : "desc");
-    setSort(key);
-    setPage(1);
+    changePanel(() => {
+      setDirection(key === sort && direction === "desc" ? "asc" : "desc");
+      setSort(key);
+      setPage(1);
+    });
   }
 
   function goToPage(next: number) {
     setPage(next);
     resultPanel.current?.focus({ preventScroll: true });
-    resultPanel.current?.scrollIntoView({ block: "start" });
+    resultPanel.current?.scrollIntoView({
+      block: "start", behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    });
   }
 
   return (
@@ -199,14 +239,16 @@ export function Dashboard({
       <main className="wrap">
         <div className="heading">
           <div className="heading-title">
-            <h1>{views.find(v => v.id === view)?.label}</h1>
-            <span className="day"><CalendarDays size={15} /><time dateTime={day}>{dateText}</time></span>
+            <h1 key={view}>{views.find(v => v.id === view)?.label}</h1>
+            <span className="day" key={day}><CalendarDays size={15} /><time dateTime={day}>{dateText}</time></span>
           </div>
           <div className="heading-actions">
             <div className="period" role="group" aria-label="日期">
               {["今天", "昨天"].map((label, index) => (
                 <button key={label} aria-pressed={yesterday === Boolean(index)}
-                  onClick={() => { if (yesterday !== Boolean(index)) { setYesterday(Boolean(index)); resetFilters(); } }}>
+                  onClick={() => {
+                    if (yesterday !== Boolean(index)) changePanel(() => { setYesterday(Boolean(index)); resetFilters(); });
+                  }}>
                   {label}
                 </button>
               ))}
@@ -226,14 +268,16 @@ export function Dashboard({
             ? "无法读取本机会话。请检查 OpenCode 数据库的位置和读取权限，然后点击刷新数据。"
             : `本次读取失败，当前显示 ${updated} 的本机数据。请稍后刷新。`}
         </p>}
-        {!unavailable && <Metrics rows={rows} />}
+        {!unavailable && <ViewTransition name="turnlog-stats" default="none" update={panelTransition}>
+          <Metrics rows={rows} />
+        </ViewTransition>}
 
         {!unavailable && <section className="results" aria-label={isProjects ? "项目明细" : "会话明细"} ref={resultPanel} tabIndex={-1}>
           <div className="toolbar">
             {isProjects ? <h2>项目列表 <span>{new Set(rows.map(s => s.project)).size}</span></h2> : (
               <div className="filter-tabs" role="group" aria-label="达标状态">
                 {filters.map(({ value, label }) => (
-                  <button key={value} aria-pressed={filter === value} onClick={() => { setFilter(value); setPage(1); }}>
+                  <button key={value} aria-pressed={filter === value} onClick={() => changePanel(() => { setFilter(value); setPage(1); })}>
                     {label}<span>{counts[value]}</span>
                   </button>
                 ))}
@@ -253,7 +297,10 @@ export function Dashboard({
               {!isProjects && (
                 <label className="select control">
                   <FolderClosed size={16} />
-                  <select aria-label="按项目筛选" value={project} onChange={e => { setProject(e.target.value); setPage(1); }}>
+                  <select aria-label="按项目筛选" value={project} onChange={e => {
+                    const name = e.target.value;
+                    changePanel(() => { setProject(name); setPage(1); });
+                  }}>
                     <option value="">全部项目</option>
                     {projects.map(name => <option key={name} value={name}>{name}</option>)}
                   </select>
@@ -265,9 +312,11 @@ export function Dashboard({
                   <ArrowUpDown size={16} />
                   <select aria-label="会话排序" value={`${sort}-${direction}`} onChange={event => {
                     const [key, order] = event.target.value.split("-");
-                    setSort(key as SortKey);
-                    setDirection(order === "asc" ? "asc" : "desc");
-                    setPage(1);
+                    changePanel(() => {
+                      setSort(key as SortKey);
+                      setDirection(order === "asc" ? "asc" : "desc");
+                      setPage(1);
+                    });
                   }}>
                     {Object.entries(sortNames).map(([key, label]) => (
                       <optgroup key={key} label={label}>
@@ -286,20 +335,27 @@ export function Dashboard({
               <Pagination position="顶部" current={current} pages={pages} go={goToPage} />
             </div>
           )}
-          {!rows.length ? (
-            <div className="empty">
-              {hasFilters ? <SearchX size={32} /> : <Star size={32} />}
-              <h3>{hasFilters ? "没有匹配的会话" : view === "stars" ? "当天还没有星标会话" : "当天暂无会话"}</h3>
-              {hasFilters ? <button onClick={() => resetFilters()}>清除筛选</button>
-                : view === "stars" && <button onClick={() => changeView("overview")}>去会话概览添加星标</button>}
+          <ViewTransition name="turnlog-rows" default="none" update={panelTransition}>
+            <div className="result-content">
+              {!rows.length ? (
+                <div className="empty">
+                  {hasFilters ? <SearchX size={32} /> : <Star size={32} />}
+                  <h3>{hasFilters ? "没有匹配的会话" : view === "stars" ? "当天还没有星标会话" : "当天暂无会话"}</h3>
+                  {hasFilters ? <button onClick={() => changePanel(resetFilters)}>清除筛选</button>
+                    : view === "stars" && <button onClick={() => changeView("overview")}>去会话概览添加星标</button>}
+                </div>
+              ) : isProjects ? (
+                <ProjectTable rows={rows} onSelect={openProject} />
+              ) : (
+                <SessionTable rows={rows.slice(start, start + pageSize)} sort={sort} direction={direction} onSort={changeSort}
+                  onOpen={setDialog} stars={stars} onStar={id => {
+                    const toggle = () => setStars(prev => prev.includes(id) ? prev.filter(star => star !== id) : [...prev, id]);
+                    if (view === "stars") changePanel(toggle);
+                    else toggle();
+                  }} />
+              )}
             </div>
-          ) : isProjects ? (
-            <ProjectTable rows={rows} onSelect={openProject} />
-          ) : (
-            <SessionTable rows={rows.slice(start, start + pageSize)} sort={sort} direction={direction} onSort={changeSort}
-              onOpen={setDialog} stars={stars} onStar={id => setStars(prev => prev.includes(id)
-                ? prev.filter(star => star !== id) : [...prev, id])} />
-          )}
+          </ViewTransition>
           {rows.length > 0 && (
             <div className="list-footer">
               <span>共 {rows.length} 个会话</span>
@@ -314,8 +370,8 @@ export function Dashboard({
           {updated && <span>每分钟刷新 · 最近刷新 {updated}</span>}
         </footer>
       </main>
-      {dialog && <InfoDialog demo={demo} row={dialog === "rules" ? undefined : sessions.find(s => s.id === dialog.id) ?? dialog}
-        onClose={() => setDialog(null)} />}
+      <InfoDialog demo={demo} content={dialog && dialog !== "rules" ? sessions.find(s => s.id === dialog.id) ?? dialog : dialog}
+        onClose={() => setDialog(null)} />
       <div className={refreshed ? "toast" : "sr-only"} role="status">{refreshed ? "已刷新示例数据" : loading ? "正在读取本机会话" : ""}</div>
     </div>
   );

@@ -28,10 +28,10 @@
 
 **Interfaces:** `HarnessCounts.shellReturns: number` 表示后台回传，前台为 `shell - shellReturns`。`CopyTitle({ title }: { title: string })` 共享复制交互。
 
-- [ ] 更新测试，覆盖 `expect(开关).toBe("true")`、保存关闭、前台 1 / 回传 2 / 其他 1、导出与终端名称、标题原文和失败提示。
-- [ ] `npm test -- --exclude tests/launcher.test.ts` 应在新增行为上失败。
-- [ ] 修改默认值和统计显示，落实只读明细、复制状态与布局，保留既有深色逻辑和用户偏好。
-- [ ] 同命令复验，所有在用功能通过；提交上述文件。
+- [x] 更新测试，覆盖默认开启、保存关闭、前台 1 / 回传 2 / 其他 1、导出与终端名称、标题原文和失败提示。
+- [x] `npm test -- --exclude tests/launcher.test.ts` 已在新增行为上观察到预期失败。
+- [x] 修改默认值和统计显示，落实只读明细、复制状态与布局，保留既有深色逻辑和用户偏好。
+- [x] 同命令复验，所有在用功能通过；提交上述文件。
 
 ### Task 2: 面板动效和浏览器验收
 
@@ -39,7 +39,7 @@
 
 **Interfaces:** 使用 Task 1 的标题按钮与明细。切日时指示器滑动、筛选结果局部淡入，反馈时间约 120–240ms，弹窗退出短于进入。列表分页平滑滚动，减少动态效果时直接定位。
 
-- [ ] 在已有示例服务上检查切日的动画事件、弹窗关闭和减少动态效果，旧界面应缺少切日过渡。
-- [ ] 添加动效，验证 `expect(搜索框焦点).toBe(true)`、不同宽度无溢出、快速切换最终结果正确。
-- [ ] 用 Edge 验证示例、复制与弹窗，更新两张虚构数据截图、README 与交接单。
-- [ ] `npm test` 对照已知 3 项启动器失败；`npm test -- --exclude tests/launcher.test.ts`、`npm run typecheck`、`npm run lint -- --max-warnings=0`、`npm run build` 应通过。自审后提交。
+- [x] 在已有示例服务上检查切日和弹窗，修改前两项动效断言失败。
+- [x] 添加动效，验证搜索框焦点、不同宽度无溢出、快速切换最终结果正确。
+- [x] 用 Edge 验证示例、复制与弹窗，更新两张虚构数据截图、README 与交接单。
+- [x] `npm test` 对照已知 3 项启动器失败；`npm test -- --exclude tests/launcher.test.ts`、`npm run typecheck`、`npm run lint -- --max-warnings=0`、`npm run build` 通过。工作线程调整为关闭临时数据库后再交付结果。

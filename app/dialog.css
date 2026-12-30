@@ -9,9 +9,7 @@ dialog {
   padding: 0;
   box-shadow: 0 18px 60px rgb(12 24 55 / 16%);
 }
-dialog[open] { animation: reveal .18s ease-out; }
 dialog::backdrop { background: rgb(11 21 46 / 38%); }
-@keyframes reveal { from { opacity: .3; transform: translateY(6px); } }
 .dialog-body { padding: 30px; }
 .dialog-body .close { position: absolute; top: 16px; right: 15px; }
 .dialog-body h2 { font-size: 1.16rem; line-height: 1.58; margin-right: 30px; overflow-wrap: anywhere; }

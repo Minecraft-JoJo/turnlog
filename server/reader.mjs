@@ -4,6 +4,7 @@ import { parentPort, workerData } from "node:worker_threads";
 import { win32 } from "node:path";
 
 const { file, start, end, previous } = workerData;
+const entries = [];
 const db = new DatabaseSync(file, { readOnly: true, allowExtension: false });
 try {
   db.exec("PRAGMA query_only = ON; PRAGMA busy_timeout = 1500; BEGIN");
@@ -69,7 +70,6 @@ try {
        ) AS tools
     FROM messages WHERE seq >= (SELECT seq FROM first_request)
   `);
-  const entries = [];
   for (const s of sessions) {
     // time_busy is the last start timestamp, not a boolean busy flag.
     const busy = s.time_busy != null && (s.time_idle == null || s.time_busy > s.time_idle);
@@ -85,7 +85,8 @@ try {
     });
   }
   db.exec("COMMIT");
-  parentPort.postMessage(entries);
 } finally {
   db.close();
 }
+// Once the caller sees a result it may immediately remove a temporary database.
+parentPort.postMessage(entries);

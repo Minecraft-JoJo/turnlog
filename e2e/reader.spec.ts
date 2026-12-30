@@ -46,7 +46,8 @@ test("只使用本机 SQLite 的计数，刷新后重新判断", async ({ page }
   await expect(page.locator(".tools strong")).toHaveText("14");
   await expect(page.locator(".users strong")).toHaveText("2");
   await expect(page.locator(".answers strong")).toHaveText("1");
-  await expect(page.locator(".users .metric-note")).toContainText("手动 1 · Shell 1");
+  await expect(page.locator(".users .metric-note")).toContainText("用户轮次 1");
+  await expect(page.locator(".users .metric-note")).toContainText("Shell 输出 1");
 });
 
 test("库缺失时明确提示，恢复后可在窄屏查看本地详情", async ({ page }) => {
@@ -99,18 +100,21 @@ test("多条超时共用一个警告，Esc 不关闭，对同一档的确认跨�
   `);
   db.close();
   await page.goto("/");
-  await page.getByRole("switch", { name: "自动警告" }).click();
   const panel = page.getByRole("alertdialog");
   await expect(panel).toHaveCount(1);
   await expect(panel.getByRole("listitem")).toHaveCount(2);
   await expect(panel).toContainText("第 1 小时");
   await expect(panel).toContainText("第 5 小时");
+  await expect(panel.getByRole("button", { name: /^复制标题：/ })).toHaveCount(2);
   await page.keyboard.press("Escape");
   await expect(panel).toBeVisible();
   await panel.getByRole("button", { name: "确定" }).click();
   await page.reload();
   await expect(page.getByRole("switch")).toBeChecked();
   await expect(panel).toHaveCount(0);
+  await page.getByRole("switch").click();
+  await page.reload();
+  await expect(page.getByRole("switch")).not.toBeChecked();
 });
 
 test("手机列表每页 25 条，底部翻页后回到表头，顶部可返回", async ({ page }) => {

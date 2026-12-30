@@ -1,5 +1,6 @@
 @import "./tables.css";
 @import "./dialog.css";
+@import "./motion.css";
 
 * { box-sizing: border-box; }
 body, h1, h2, h3, p { margin: 0; }
@@ -20,9 +21,8 @@ button {
   justify-content: center;
   gap: 8px;
   white-space: nowrap;
-  transition: border-color .16s ease, box-shadow .16s ease;
+  transition: color .15s ease, background-color .15s ease, border-color .15s ease, box-shadow .16s ease, opacity .12s ease;
 }
-button:hover { transition: color .15s ease, background-color .15s ease, border-color .15s ease; }
 button:disabled { cursor: not-allowed; opacity: .48; }
 button:active:not(:disabled) { opacity: .78; }
 button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 5px; }
@@ -158,14 +158,18 @@ nav button {
 }
 nav button[aria-current], nav button:hover, .rules-btn:hover { color: var(--accent); }
 nav button[aria-current] { font-weight: 620; }
-nav button[aria-current]::after, .filter-tabs button[aria-pressed="true"]::after {
+nav button::after, .filter-tabs button::after {
   content: "";
   position: absolute;
   inset: auto 0 -1px;
   height: 3px;
   background: var(--accent-bright);
   border-radius: 3px 3px 0 0;
+  opacity: 0;
+  transform: scaleX(.48);
+  transition: transform .2s var(--arrive), opacity .14s ease;
 }
+nav button[aria-current]::after, .filter-tabs button[aria-pressed="true"]::after { opacity: 1; transform: scaleX(1); }
 .header-tools { margin-left: auto; gap: 22px; color: var(--muted); }
 .rules-btn { gap: 7px; font-size: .84rem; min-height: 40px; }
 .read-error {
@@ -228,13 +232,23 @@ h1 { font-size: 1.625rem; line-height: 1.38; letter-spacing: -.025em; font-weigh
 .day { color: var(--muted); gap: 7px; margin-top: 5px; font-size: .83rem; }
 .day::before { content: ""; width: 1px; height: 17px; background: var(--border); margin-right: 11px; }
 .heading-actions { gap: 12px; }
-.period { padding: 4px; border-radius: 10px; background: var(--well); gap: 3px; }
+.period { padding: 4px; border-radius: 10px; background: var(--well); gap: 3px; position: relative; isolation: isolate; }
+.period::before {
+  content: "";
+  position: absolute;
+  inset: 4px auto 4px 4px;
+  width: calc((100% - 11px) / 2);
+  z-index: -1;
+  border-radius: 7px;
+  background: var(--paper);
+  box-shadow: 0 1px 4px rgb(25 39 72 / 10%);
+  transition: transform .22s var(--arrive), background-color .18s;
+}
+.period:has(button:last-child[aria-pressed="true"])::before { transform: translateX(calc(100% + 3px)); }
 .period button { border-radius: 7px; color: var(--muted); min-width: 62px; height: 32px; font-size: .85rem; }
 .period button:hover { color: var(--ink); }
 .period button[aria-pressed="true"] {
   color: var(--accent);
-  background: var(--paper);
-  box-shadow: 0 1px 4px rgb(25 39 72 / 10%);
   font-weight: 600;
 }
 .control {
@@ -417,7 +431,4 @@ footer { display: flex; justify-content: space-between; gap: 8px; padding: 18px 
   .metric-label, nav button { font-size: .76rem; gap: 4px; }
   .theme, .rules-btn { width: 36px; }
   .header-tools { gap: 5px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }

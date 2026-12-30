@@ -1,0 +1,77 @@
+:root {
+  --arrive: cubic-bezier(.2, .8, .2, 1);
+  --panel-time: 200ms;
+}
+
+@keyframes appear { from { opacity: 0; } }
+@keyframes notice {
+  from { opacity: 0; translate: 0 6px; }
+  12%, 88% { opacity: 1; translate: none; }
+  to { opacity: 0; translate: 0 3px; }
+}
+@keyframes star-in {
+  from { transform: scale(.72); }
+  55% { transform: scale(1.12); }
+}
+
+.loading, .site-header, .heading-title > *, .heading-actions, .metrics, .results, footer,
+.read-error, .toolbar h2, .filter-tabs, .list-top, .list-footer, .warning-panel li {
+  animation: appear var(--panel-time) var(--arrive);
+}
+.toast { animation: notice 2s both; }
+.copy-feedback:not(:empty), .copy-title svg, .theme svg, th svg, .search button, .search kbd {
+  animation: appear .14s ease-out;
+}
+.star svg { transition: fill .15s ease; }
+.star[aria-pressed="true"] svg { animation: star-in .22s var(--arrive); }
+.track span { transition: width .22s var(--arrive), background-color .18s; }
+.dial line { transition: opacity var(--panel-time); }
+
+/* Keep controls live. Crossfade the two snapshots at natural size even when
+   the number of rows changes substantially. */
+::view-transition { pointer-events: none; }
+::view-transition-group(.panel-fade) { animation: none; }
+::view-transition-old(.panel-fade), ::view-transition-new(.panel-fade) {
+  animation-duration: var(--panel-time);
+  animation-timing-function: ease-in-out;
+  height: auto;
+  object-position: top;
+}
+
+/* Animate surfaces together when changing theme. */
+body, .dashboard, .site-header, .metric, .results, .period, .alert-switch i,
+.toolbar .control, .filter-tabs span, .badge, .project-icon, .metric-label span,
+thead, th, td, .metric-label, .metric-value, .metric-note, .metric strong, .project-name,
+.session-identity code, footer {
+  transition: color .18s, background-color .18s, border-color .18s;
+}
+
+/* Native close restores keyboard focus while the top layer fades away. */
+dialog, dialog::backdrop {
+  opacity: 0;
+  transition: opacity .14s ease-in, transform .14s ease-in,
+    display .14s allow-discrete, overlay .14s allow-discrete;
+}
+dialog { transform: translateY(8px); }
+dialog[open], dialog[open]::backdrop {
+  opacity: 1;
+  transform: none;
+  transition-duration: .22s;
+  transition-timing-function: var(--arrive);
+}
+dialog:not([open]), dialog:not([open])::backdrop { pointer-events: none; }
+@starting-style {
+  dialog[open], dialog[open]::backdrop { opacity: 0; }
+  dialog[open] { transform: translateY(8px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, dialog::backdrop {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

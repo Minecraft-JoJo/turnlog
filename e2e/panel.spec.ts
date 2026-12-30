@@ -11,7 +11,8 @@ test("详情、规则和键盘焦点", async ({ page }) => {
   const open = page.getByRole("button", { name: /查看会话：修复 Markdown/ });
   await open.focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("dialog")).toContainText("8 个 AI 步骤");
+  await expect(page.getByRole("dialog")).toContainText("AI 轮次 8");
+  await expect(page.getByRole("dialog")).toContainText("前台 1 次 · 后台回传 1 次");
   await page.keyboard.press("Escape");
   await expect(open).toBeFocused();
   await page.getByRole("button", { name: "统计规则" }).click();
@@ -21,6 +22,74 @@ test("详情、规则和键盘焦点", async ({ page }) => {
   await page.getByRole("button", { name: "关闭" }).click();
   await page.keyboard.press("/");
   await expect(page.getByRole("searchbox")).toBeFocused();
+});
+
+test("复制只写入完整标题，缩略的标题和详情使用同一内容", async ({ page }) => {
+  await page.setViewportSize({ width: 910, height: 780 });
+  const written: string[] = [];
+  await page.exposeFunction("recordCopy", (value: string) => written.push(value));
+  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+    value: { writeText: Reflect.get(window, "recordCopy") },
+  }));
+  const title = "修复 Markdown 导出乱码问题";
+  await page.getByRole("button", { name: `复制标题：${title}` }).click();
+  await expect(page.getByText("已复制")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: `查看会话：${title}` }).click();
+  const detail = page.getByRole("dialog");
+  await detail.getByRole("button", { name: `复制标题：${title}` }).click();
+  await expect(detail.getByText("已复制")).toBeVisible();
+  expect(written).toEqual([title, title]);
+});
+
+test("切日时统计与列表过渡，减少动态效果时立即切换，快速输入保持焦点", async ({ page }) => {
+  for (const reduced of [false, true]) {
+    await page.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
+    const animated = await page.evaluate(async yesterday => {
+      await Promise.allSettled(document.getAnimations().map(a => a.finished));
+      const effects = new Set<string>();
+      document.querySelectorAll<HTMLButtonElement>(".period button")[yesterday ? 1 : 0].click();
+      for (let i = 0; i < 30; i++) {
+        await new Promise(requestAnimationFrame);
+        for (const animation of document.getAnimations()) {
+          const effect = animation.effect as KeyframeEffect;
+          const target = effect.target;
+          if (effect.getKeyframes().some(f => f.opacity !== undefined)) {
+            if (target?.closest(".metrics") || effect.pseudoElement?.includes("stats")) effects.add("stats");
+            if (target?.closest(".results") || effect.pseudoElement?.includes("rows")) effects.add("rows");
+          }
+        }
+        if (effects.size === 2) break;
+      }
+      return [...effects].sort();
+    }, !reduced);
+    await expect(page.locator(".sessions tbody tr")).toHaveCount(reduced ? 12 : 9);
+    expect(animated).toEqual(reduced ? [] : ["rows", "stats"]);
+  }
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const search = page.getByRole("searchbox");
+  await search.fill("不存在");
+  await search.fill("Markdown");
+  await expect(search).toBeFocused();
+  await expect(page.locator(".sessions tbody tr")).toHaveCount(1);
+});
+
+test("弹窗退出期间恢复焦点，退出结束后移除，减少动态效果时跳过淡出", async ({ page }) => {
+  const trigger = page.getByRole("button", { name: "统计规则" });
+  for (const reduced of [false, true]) {
+    await page.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
+    await trigger.click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    const fading = await page.locator("dialog").evaluate(async dialog => {
+      await Promise.allSettled(dialog.getAnimations().map(a => a.finished));
+      dialog.querySelector<HTMLButtonElement>(".close")!.click();
+      await new Promise(requestAnimationFrame);
+      return dialog.getAnimations().some(a => (a.effect as KeyframeEffect).getKeyframes().some(k => k.opacity === "0"));
+    });
+    expect(fading).toBe(!reduced);
+    await expect(trigger).toBeFocused();
+    await expect(page.locator("dialog")).toHaveCount(0);
+  }
 });
 
 test("刷新不改变同一天的记录；CSV 仅有当前筛选的项目", async ({ page }) => {
@@ -53,10 +122,12 @@ test("星标在刷新后保留，跨两天清理且不存正文", async ({ page 
 
 test("窄屏、平板和桌面不产生横向溢出，可在移动端打开会话", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  for (const [width, height] of [[1440, 900], [1024, 768], [844, 390], [768, 1024], [390, 844], [375, 812], [320, 640]]) {
+  for (const [width, height] of [[1440, 900], [1024, 768], [981, 768], [901, 720], [844, 390], [768, 1024], [390, 844], [375, 812], [320, 640]]) {
     await page.setViewportSize({ width, height });
     await expect(page.getByRole("button", { name: /查看会话：修复 Markdown/ })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth), `${width}px`).toBeLessThanOrEqual(width);
+    expect(await page.locator("th button, .input-sources, .title-line").evaluateAll(nodes =>
+      nodes.some(node => node.scrollWidth > node.clientWidth + 1)), `${width}px`).toBe(false);
   }
   await page.getByRole("button", { name: /查看会话：修复 Markdown/ }).click();
   await expect(page.getByRole("dialog")).toBeVisible();

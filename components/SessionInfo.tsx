@@ -2,9 +2,9 @@ import {
   BookOpen, Boxes, Check, CircleAlert, CircleCheck, FlaskConical, Folder,
   GraduationCap, Info, Star, X,
 } from "lucide-react";
-import { useEffect, useRef } from "react";
 import { assess, formatFirstAt, limits, otherInputs, statusLabels, type Session, type Status } from "../lib/sessions";
 import { CopyTitle } from "./CopyTitle";
+import { useDialog } from "./useDialog";
 
 const projects: Record<string, { Icon: typeof BookOpen; tone: string }> = {
   LumiMD: { Icon: BookOpen, tone: "blue" },
@@ -102,15 +102,18 @@ function Rules() {
   );
 }
 
-export function InfoDialog({ row, onClose, demo }: { row?: Session; onClose: () => void; demo: boolean }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => { dialog.current?.showModal(); }, []);
+export function InfoDialog({ content, onClose, demo }: {
+  content: "rules" | Session | null; onClose: () => void; demo: boolean;
+}) {
+  const { ref, visible } = useDialog(content);
+  if (!visible) return null;
   return (
-    <dialog ref={dialog} aria-labelledby="dialog-title" onClose={onClose}
-      onClick={event => { if (event.target === event.currentTarget) dialog.current?.close(); }}>
+    <dialog ref={ref} aria-labelledby="dialog-title"
+      onCancel={event => { event.preventDefault(); onClose(); }}
+      onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="dialog-body">
-        <button className="icon-btn close" onClick={() => dialog.current?.close()} aria-label="关闭"><X size={21} /></button>
-        {row ? <Details row={row} /> : <Rules />}
+        <button className="icon-btn close" onClick={onClose} aria-label="关闭"><X size={21} /></button>
+        {visible === "rules" ? <Rules /> : <Details row={visible} />}
         <p className="note"><Info size={16} />{demo
           ? "当前为虚构示例，未读取本机会话。"
           : "依据本机 OpenCode 记录推算。输入轮次包括 Harness 自动加入的用户侧内容。"}</p>
