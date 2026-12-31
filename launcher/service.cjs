@@ -41,14 +41,16 @@ async function main() {
   const { existsSync } = process.getBuiltinModule("node:fs");
   if (!existsSync("node_modules/next/dist/bin/next")) process.exit(3);
   if (!existsSync(".next/BUILD_ID")) {
+    process.stdout.write("TURNLOG_BUILDING\n");
     const { spawnSync } = process.getBuiltinModule("node:child_process");
     const build = spawnSync(process.execPath, [require.resolve("next/dist/bin/next"), "build"], {
       stdio: "ignore", windowsHide: true,
     });
     if (build.status !== 0) process.exit(4);
+    process.stdout.write("TURNLOG_STARTING\n");
   }
 
-  const port = process.argv[2] === "--self-test" ? 0 : 3178;
+  const port = process.argv.includes("--self-test") ? 0 : 3178;
   const { default: next } = await import("next");
   const app = next({ dev: false, hostname: host, port });
   await app.prepare();
@@ -57,7 +59,7 @@ async function main() {
   }, port);
   await service.start();
 
-  // The EXE owns the input pipe. Closing it also stops Node if the launcher exits unexpectedly.
+  // A normal window close gives the server a chance to release its resources.
   process.stdin.once("end", async () => {
     await service.close();
     await app.close();
@@ -67,5 +69,9 @@ async function main() {
 }
 
 if (require.main === module) {
-  main().catch(error => process.exit(error.code === "EADDRINUSE" ? 5 : 1));
+  const start = () => main().catch(error => process.exit(error.code === "EADDRINUSE" ? 5 : 1));
+  // Do not spawn a build worker until the Windows job owns this process.
+  // If the launcher exits before the handshake, the input pipe closes and Node exits.
+  if (process.argv.includes("--managed")) process.stdin.once("data", start);
+  else start();
 }

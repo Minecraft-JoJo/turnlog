@@ -1,12 +1,12 @@
-# Turnlog 交接单 · 2026-12-30
+# Turnlog 交接单 · 2026-12-31
 
 ## 1. 当前要求
 
-当前任务、进度、验收和待处理问题统一在本文件维护。[README.md](README.md) 仅面向项目使用者，保留功能、安装、操作、统计规则和常见问题。最新方案见 [Windows 启动器](docs/superpowers/specs/2026-12-30-launcher-design.md)、[已忽略会话](docs/superpowers/specs/2026-12-30-ignored-sessions-design.md) 和 [会话日历](docs/superpowers/specs/2026-12-30-session-calendar-design.md)。早期文档记录历史决策，当前行为以本文件为准。
+当前任务、进度、验收和待处理问题统一在本文件维护。[README.md](README.md) 仅面向项目使用者，保留功能、安装、操作、统计规则和常见问题。最新方案见 [Windows 启动器窗口](docs/superpowers/specs/2026-12-31-launcher-window-design.md)、[已忽略会话](docs/superpowers/specs/2026-12-30-ignored-sessions-design.md) 和 [会话日历](docs/superpowers/specs/2026-12-30-session-calendar-design.md)。早期文档记录历史决策，当前行为以本文件为准。
 
 - 本机 OpenCode V2 SQLite 只读统计，允许使用本机 Turnlog 面板。终端、概览、项目、筛选、详情和 CSV 共用口径，原始历史与已导出文件保持不变。旧的登录和平台接入任务已取消，不接入外部 API、线上判定或外部摘要。
-- 用户已恢复 Windows 启动器任务并明确取消 Electron。双击根目录的 `Turnlog.exe` 调用本机 Node.js，交给默认浏览器打开。启动器用 `127.0.0.1:3178`，与命令行 `3176` 相互独立，浏览器偏好也按端口分开。
-- README 已按独立项目编写，包含三张使用虚构会话的实际界面截图。`TASK.md` 仅保留指向本文件的入口。
+- 双击根目录的 `Turnlog.exe` 显示 Windows 主窗口，调用本机 Node.js，面板就绪后交给默认浏览器打开。最小化继续运行，关窗或结束窗口进程时清理本次服务及构建子进程。启动器使用 `127.0.0.1:3178`，与命令行 `3176` 相互独立，浏览器偏好也按端口分开。不要引入 Electron。
+- README 包含启动器窗口截图和三张使用虚构会话的面板截图。`TASK.md` 仅保留指向本文件的入口。
 - 没有偏好时用深色、开启本机自动警告。保留用户已选的浅色或关闭警告设置。
 - 面板中所有仍在执行或思考的有效主会话，均在原达标结果旁显示「在运行」。保留原统计范围、筛选、警告策略和 CSV 格式。
 - 最新更正：达标条件为输入轮次 ≥ 2 轮且 AI 轮次 ≥ 15 轮。工具调用仅作独立统计，合计列只供参考，不参与判定。此规则优先于早期方案。
@@ -16,7 +16,8 @@
 
 ## 2. 已完成改动
 
-- `launcher/Turnlog.cs`、`launcher/service.cjs`：无控制台的 Windows 托盘入口，重复打开复用实例，服务准备好后才打开默认浏览器。托盘退出时关闭子进程输入管道并等待释放端口。端口被占用时提示并退出。需本机 Node.js 和项目依赖，缺少 `.next/BUILD_ID` 时自动构建。更新源码后先退出并运行 `npm run build`。
+- `launcher/Turnlog.cs`：原生 Windows Forms 窗口显示状态、可复制地址和打开面板、停止或启动服务按钮。重复双击 EXE 或托盘图标唤回窗口。冲突、构建失败和意外退出可原地重试。浏览器由窗口调用系统默认程序打开。
+- `launcher/ServiceProcess.cs`、`launcher/service.cjs`：本次 Node.js 进程加入启用 `KILL_ON_JOB_CLOSE` 的 Windows 作业对象后才收到启动信号。首次缺少 `.next/BUILD_ID` 时自动构建，报告构建、启动和就绪。正常停止先关闭输入管道，作业对象负责清理残余子进程，强制结束时由 Windows 回收整棵服务进程树。更新面板源码后先退出再运行 `npm run build`。
 - `launcher/build.mjs`：`npm run build:launcher` 用系统 .NET Framework 的 C# 编译器、项目现有的 sharp 和 `public/turnlog.svg` 生成 `Turnlog.exe`。修改启动器源码后应同步重新编译。保持 EXE 与项目文件一起使用，不打包 Node.js、Electron 或浏览器。
 - `server/check-local.mts`：在项目根目录执行 `npm run check:local` 即可检测本机，无需启动服务。只输出按天汇总的数字，读取失败返回非零退出码。
 - `server/local.ts`：用 `process.getBuiltinModule("node:worker_threads")` 取 Worker，避免 Next 16.5.3 开发热更新时工作线程包装器报 `__dirname is not defined`。请保留项目根目录下的 `server/reader.mjs`。本机 3176 已验证可读。
@@ -41,7 +42,8 @@
 Node.js 24.18.0，OpenCode 2.6.7。独立只读查询核对有效会话与首发时间，未见差异。真实数据只核对汇总，无真实记录截图。按工作区规则由当前会话自审。
 
 - `npm run check:local`、类型检查、零警告 ESLint、生产构建通过。生产跟踪清单包含读库线程，不含数据库。
-- `npm test`：98 项全部通过，含 4 项启动器测试。`npm run build:launcher` 生成 11 KiB Windows GUI 程序。从项目外运行真实 EXE 的 `--self-test` 退出码为 0，使用临时回环端口启动、准备和退出，不发 HTTP 请求或打开浏览器。另测占用 3178 时服务退出码为 5，未发送就绪信号，占用者保持运行。尚未人工点击系统托盘或实际唤起默认浏览器。
+- `npm test`：99 项通过，含 5 项启动器测试。`npm run build:launcher` 生成 17 KiB Windows GUI 程序。`npm run test:launcher` 在独立目录用真实窗口和两级 Node.js 测试进程验证最小化、复用、停服、冲突、崩溃重启、正常关窗、强制结束、启动中关窗和端口回收。另核对原生 Tab 导航、窗口显示和真实 3178 端口冲突提示。未人工点击托盘菜单。
+- 独立安装依赖后，真实 Next.js 首次构建中强制结束窗口，确认服务及构建进程均退出，随后重新构建自检成功。正式 EXE 从项目外运行 `--self-test` 退出码为 0，使用临时回环端口，检查启动和正常退出，不打开浏览器。切换后核实仅有一个窗口，3178 的监听进程是其直接子进程，默认浏览器已连接，示例页面 HTTP 200。
 - 已用旧版与当前代码对照：输入 2 轮时，14 轮 AI 加 1 次工具调用仍差 1 轮，15 轮 AI 且未调用工具达标。终端对照 2 轮 AI 加 13 次工具调用与 15 轮 AI 无工具调用。另核对 175 组计数的判定、差额、筛选、汇总与 CSV。
 - 运行标记已核对首次无空闲时间、忙闲切换、时间相等、筛选、详情和未确认警告更新。本机临时比对 OpenCode 活动状态及面板各分页，未见差异；应用仍仅读取 SQLite。
 - 复用 3176 和 Edge 运行 `e2e/panel.spec.ts` 14 项示例测试，覆盖 320–1440px、浅深色、动效、键盘选日和无障碍检查。用生产构建的 Next.js 请求处理器和 Playwright 进程内拦截复验 14 项示例和 `e2e/reader.spec.ts` 8 项临时库测试，全部通过，未启动 3177 站点。验证了闰日、跨月连点、刷新、星标和历史 CSV；另按四个时区核对自然日偏移。
@@ -52,11 +54,13 @@ Node.js 24.18.0，OpenCode 2.6.7。独立只读查询核对有效会话与首发
 
 ## 4. 后续
 
+已按用户授权退出本项目的旧托盘实例，切换至根目录带主窗口的 `Turnlog.exe`。地址、浏览器存储键和数据库保持不变。窗口与服务绑定任务已完成，无需重复切换。后续如需重新部署，先核对进程、端口归属和授权，勿按进程名批量停止 Node.js。
+
 会话日历（`57e604f`）、面板闪烁和横跳修复（`6f1ddb1`）、已忽略会话（`0312118`）和 Windows 启动器均在本地 `feat/session-calendar` 完成。未合并或推送。本地 `main` 和 `origin/main` 跟踪引用均为 `f897d61`，已包含 AI 轮次修正（`747df8c`）。此前的推送授权仅针对旧任务，不要自动推送新分支或强制推送。
 
 面板运行标记已完成。用户确认的跨会话原句已转发并核验：仅发送给当时空闲、未达标的独立主会话，每个目标收到一次。未向运行或思考中的会话发送或排队。`cache/` 中的候选清单是历史快照，不要据此重发、提交或公开。
 
-后续验证可用 `npm run check:local`、`npm test`、`npm run typecheck`、`npm run lint -- --max-warnings=0` 和 `npm run build`。Windows 启动器自检：`(Start-Process .\Turnlog.exe -ArgumentList '--self-test' -PassThru -Wait).ExitCode`，预期 `0`。不要自动执行会启动站点的 Playwright 测试。
+后续验证可用 `npm run check:local`、`npm test`、`npm run typecheck`、`npm run lint -- --max-warnings=0` 和 `npm run build`。Windows 桌面检查用 `npm run test:launcher`；自检用 `(Start-Process .\Turnlog.exe -ArgumentList '--self-test' -PassThru -Wait).ExitCode`，预期 `0`。正式 EXE 运行时可先用 `npm run build:launcher -- Turnlog.next.exe` 编译候选文件，再用 `npm run test:launcher -- -Exe .\Turnlog.next.exe` 验证。不要自动执行会启动站点的 Playwright 测试。
 
 ## 5. 统计与隐私
 

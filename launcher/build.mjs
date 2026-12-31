@@ -17,7 +17,7 @@ try {
   const csc = join(process.env.WINDIR, "Microsoft.NET", "Framework", "v4.0.30319", "csc.exe");
   execFileSync(csc, [
     "/nologo", "/target:winexe", "/optimize+", "/codepage:65001", `/win32icon:${icon}`,
-    "/out:Turnlog.exe", join("launcher", "Turnlog.cs"),
+    `/out:${process.argv[2] ?? "Turnlog.exe"}`, join("launcher", "Turnlog.cs"), join("launcher", "ServiceProcess.cs"),
   ], { stdio: "inherit" });
 } finally {
   rmSync(dir, { recursive: true, force: true });

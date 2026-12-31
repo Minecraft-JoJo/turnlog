@@ -14,7 +14,7 @@
 
 ### Task 1: 窗口与进程生命周期
 
-- [ ] `tests/launcher-window.ps1`、`tests/launcher.test.ts`：复现旧版无窗口和启动前未等待父进程的问题；验收窗口按钮、重启、异常终止及子进程回收。
-- [ ] `launcher/Turnlog.cs`、`launcher/ServiceProcess.cs`、`launcher/service.cjs`、`launcher/build.mjs`：实现可见窗口、启动握手和 Windows 作业对象，保留离线自检与托盘。先编译到隔离目录。
-- [ ] 运行 `npm test`、`npm run test:launcher`、`--self-test`、类型检查和 ESLint；检查实际界面。再切换已授权的旧版实例，确认正式窗口和实际服务进程对应。
-- [ ] 更新 `README.md`、`PRODUCT.md`、`HANDOFF.md`，按路径本地提交，复查分支。
+- [x] `tests/launcher-window.ps1`、`tests/launcher.test.ts`：复现旧版无窗口和启动前未等待父进程的问题；验收窗口按钮、重启、异常终止及子进程回收。
+- [x] `launcher/Turnlog.cs`、`launcher/ServiceProcess.cs`、`launcher/service.cjs`、`launcher/build.mjs`：实现可见窗口、启动握手和 Windows 作业对象，保留离线自检与托盘。先编译到隔离目录。
+- [x] 运行 `npm test`、`npm run test:launcher`、`--self-test`、类型检查和 ESLint；检查实际界面。再切换已授权的旧版实例，确认正式窗口和实际服务进程对应。
+- [x] 更新 `README.md`、`PRODUCT.md`、`HANDOFF.md`，按路径本地提交，复查分支。

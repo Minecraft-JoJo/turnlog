@@ -1,10 +1,26 @@
 import { createServer } from "node:http";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { once } from "node:events";
 import { expect, it, vi } from "vitest";
 
 const load = () => createRequire(import.meta.url)("../launcher/service.cjs");
+
+it("受管服务在窗口绑定进程前退出时，不读取项目或启动构建", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "turnlog-handshake-"));
+  try {
+    const run = (input: string) => spawnSync(process.execPath, [resolve("launcher/service.cjs"), "--managed"], {
+      cwd, input, timeout: 5000, windowsHide: true,
+    });
+    expect(run("").status).toBe(0);
+    expect(run("start\n").status).toBe(3); // Only after binding can it report missing dependencies.
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
 
 it("根目录有小型 Windows 图形启动器，不包含浏览器运行时", () => {
   const exe = readFileSync("Turnlog.exe");

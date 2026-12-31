@@ -11,6 +11,7 @@
     "dev": "next dev --hostname 127.0.0.1 --port 3176",
     "build": "next build",
     "build:launcher": "node launcher/build.mjs",
+    "test:launcher": "powershell.exe -NoProfile -NonInteractive -File tests/launcher-window.ps1",
     "start": "next start --hostname 127.0.0.1 --port 3176",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
