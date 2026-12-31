@@ -110,8 +110,16 @@ internal sealed class Turnlog : Form
         tray.ContextMenu = new ContextMenu();
         tray.ContextMenu.MenuItems.Add("显示启动器", delegate { RestoreWindow(); });
         trayOpen = tray.ContextMenu.MenuItems.Add("打开面板", delegate { OpenPanel(); });
-        tray.ContextMenu.MenuItems.Add("退出 Turnlog", delegate { Close(); });
+        tray.ContextMenu.MenuItems.Add("退出 Turnlog", delegate { Application.Exit(); });
         tray.DoubleClick += delegate { RestoreWindow(); };
+        FormClosing += delegate(object sender, FormClosingEventArgs e) {
+            // WinForms reports a direct WM_CLOSE as TaskManagerClosing. Keep
+            // both window-close paths separate from Application.Exit and shutdown.
+            if (!tray.Visible || (e.CloseReason != CloseReason.UserClosing &&
+                e.CloseReason != CloseReason.TaskManagerClosing)) return;
+            e.Cancel = true;
+            Hide();
+        };
         timer.Tick += delegate { UpdateService(); };
         Shown += delegate {
             tray.Visible = !test;
@@ -136,6 +144,7 @@ internal sealed class Turnlog : Form
 
     private void RestoreWindow()
     {
+        if (!Visible) Show();
         if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
         Activate();
     }
@@ -195,7 +204,7 @@ internal sealed class Turnlog : Form
     {
         displayedPhase = phase;
         if (phase == ServicePhase.Ready) {
-            Display("服务运行中", "最小化可保持运行，关闭此窗口会停止服务。", Green, true);
+            Display("服务运行中", "点 × 后服务继续运行。右键托盘图标可退出 Turnlog。", Green, true);
             if (test) {
                 service.Dispose();
                 passed = service.StoppedCleanly;
