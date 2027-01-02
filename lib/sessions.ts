@@ -100,6 +100,12 @@ export function dialogSession(row: Session, sessions: readonly Session[] | null)
   return sessions?.find(s => s.id === row.id) ?? { ...row, running: false };
 }
 
+// Match OpenCode Desktop's deep-link session ID rules (opencode://session/<id>).
+export function openCodeSessionUrl(id: string): string | null {
+  if (id.length > 256 || id.includes("..") || !/^ses[A-Za-z0-9._-]+$/.test(id)) return null;
+  return `opencode://session/${id}`;
+}
+
 export function selectSessions(rows: readonly Session[], selection: Selection): Session[] {
   const { day, project, query = "", status = "all", sort = "time", direction = "desc" } = selection;
   const keyword = query.trim().toLowerCase();

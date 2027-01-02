@@ -338,3 +338,28 @@ it("从项目统计查看搜索结果时，不重新引入被关键词排除的�
   expect(screen.getByText("导出报表")).toBeTruthy();
   expect(screen.queryByText("调整保存按钮")).toBeNull();
 });
+
+it("本机会话详情提供 OpenCode 跳转链接，示例和非法 ID 不显示", async () => {
+  const user = userEvent.setup();
+  const real = { ...sessions[0], id: "ses_open_01", title: "真实会话" };
+  const invalid = { ...sessions[1], id: "ses_bad..02", title: "异常 ID 会话" };
+  const app = render(<Dashboard {...defaults} sessions={[real, invalid]} />);
+
+  await user.click(screen.getByRole("button", { name: "查看会话：真实会话" }));
+  const detail = within(screen.getByRole("dialog"));
+  const link = detail.getByRole("link", { name: "在 OpenCode 中打开" });
+  expect(link.getAttribute("href")).toBe("opencode://session/ses_open_01");
+  await user.click(detail.getByRole("button", { name: "关闭" }));
+
+  await user.click(screen.getByRole("button", { name: "查看会话：异常 ID 会话" }));
+  expect(within(screen.getByRole("dialog")).queryByRole("link", { name: "在 OpenCode 中打开" })).toBeNull();
+  await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "关闭" }));
+
+  await user.click(screen.getByRole("button", { name: "统计规则" }));
+  expect(within(screen.getByRole("dialog")).queryByRole("link", { name: "在 OpenCode 中打开" })).toBeNull();
+  await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "关闭" }));
+
+  app.rerender(<Dashboard {...defaults} demo sessions={[real]} />);
+  await user.click(screen.getByRole("button", { name: "查看会话：真实会话" }));
+  expect(within(screen.getByRole("dialog")).queryByRole("link", { name: "在 OpenCode 中打开" })).toBeNull();
+});

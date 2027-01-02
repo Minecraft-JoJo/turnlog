@@ -1,8 +1,8 @@
 import {
-  Activity, Archive, ArchiveRestore, BookOpen, Boxes, Check, CircleAlert, CircleCheck, FlaskConical, Folder,
-  GraduationCap, Info, Star, X,
+  Activity, Archive, ArchiveRestore, BookOpen, Boxes, Check, CircleAlert, CircleCheck, ExternalLink,
+  FlaskConical, Folder, GraduationCap, Info, Star, X,
 } from "lucide-react";
-import { assess, formatFirstAt, limits, otherInputs, statusLabels, type Session, type Status } from "../lib/sessions";
+import { assess, formatFirstAt, limits, openCodeSessionUrl, otherInputs, statusLabels, type Session, type Status } from "../lib/sessions";
 import { CopyTitle } from "./CopyTitle";
 import { useDialog } from "./useDialog";
 
@@ -137,6 +137,7 @@ export function InfoDialog({ content, onClose, demo, ignored, onMove }: {
 }) {
   const { ref, visible } = useDialog(content);
   if (!visible) return null;
+  const openUrl = !demo && visible !== "rules" ? openCodeSessionUrl(visible.id) : null;
   return (
     <dialog ref={ref} aria-labelledby="dialog-title"
       onCancel={event => { event.preventDefault(); onClose(); }}
@@ -147,7 +148,17 @@ export function InfoDialog({ content, onClose, demo, ignored, onMove }: {
         <p className="note"><Info size={16} />{demo
           ? "当前为虚构示例，未读取本机会话。"
           : "依据本机 OpenCode 记录推算。输入轮次包括 Harness 自动加入的用户侧内容。"}</p>
-        {visible !== "rules" && <IgnoreButton row={visible} ignored={ignored} onMove={onMove} detail />}
+        {visible !== "rules" && (
+          <div className="detail-actions">
+            <IgnoreButton row={visible} ignored={ignored} onMove={onMove} detail />
+            {openUrl && (
+              <a className="control primary open-session" href={openUrl}
+                title="在 OpenCode 桌面端打开或切换到此会话">
+                <ExternalLink size={16} aria-hidden />在 OpenCode 中打开
+              </a>
+            )}
+          </div>
+        )}
       </div>
     </dialog>
   );

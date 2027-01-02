@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  assess, dateKey, selectSessions, summarize, toCsv, type Session,
+  assess, dateKey, openCodeSessionUrl, selectSessions, summarize, toCsv, type Session,
 } from "../lib/sessions";
 import { demoSessions } from "../lib/demo";
 
@@ -91,4 +91,18 @@ it("本机 CSV 保留会话 ID 和本地判定，示例不导出 ID", () => {
   expect(local[1]).toContain('"a"');
   expect(local[1]).toContain('"2","15","12","27","已达标"');
   expect(toCsv([rows[0]], "demo")).not.toContain('"会话 ID"');
+});
+
+describe("OpenCode 会话深度链接", () => {
+  it("仅对符合 OpenCode 桌面端校验规则的会话 ID 生成 opencode:// 链接", () => {
+    expect(openCodeSessionUrl("ses_2cb9f1a0fffe")).toBe("opencode://session/ses_2cb9f1a0fffe");
+    expect(openCodeSessionUrl("ses.abc-123_XYZ")).toBe("opencode://session/ses.abc-123_XYZ");
+    expect(openCodeSessionUrl("ses" + "a".repeat(253))).toBe(`opencode://session/ses${"a".repeat(253)}`);
+    for (const invalid of [
+      "", "ses", "demo-2026-12-30-0", "cur", "ses_a..b", "ses_1/2", "ses_1?x=1", "ses_1#top", "ses_1 2",
+      "ses" + "a".repeat(254),
+    ]) {
+      expect(openCodeSessionUrl(invalid), invalid).toBeNull();
+    }
+  });
 });
